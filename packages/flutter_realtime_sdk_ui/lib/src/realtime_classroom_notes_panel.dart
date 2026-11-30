@@ -129,10 +129,11 @@ class _RealtimeClassroomNotesPanelState
     try {
       await controller.publishClassroomMinutes(minutes);
     } catch (error) {
-      if (mounted)
+      if (mounted) {
         ScaffoldMessenger.maybeOf(
           context,
         )?.showSnackBar(SnackBar(content: Text(error.toString())));
+      }
     } finally {
       if (mounted) setState(() => _saving = false);
     }

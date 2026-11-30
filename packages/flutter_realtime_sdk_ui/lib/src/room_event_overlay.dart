@@ -276,8 +276,9 @@ class _RealtimeRoomEventOverlayState extends State<RealtimeRoomEventOverlay> {
   }) {
     final id = dedupeKey ?? '$zh|$en';
     if (!mounted) return;
-    if (_visible.any((toast) => toast.id == id && toast.until > _elapsed))
+    if (_visible.any((toast) => toast.id == id && toast.until > _elapsed)) {
       return;
+    }
     final toast = _RoomToast(
       id,
       zh,
@@ -824,10 +825,11 @@ class _ClassroomEventCenter extends StatelessWidget {
                           .toList()
                           .reversed
                           .toList();
-                      if (notes.isEmpty)
+                      if (notes.isEmpty) {
                         return Center(
                           child: Text(zh ? '暂无公开记录' : 'No shared notes yet'),
                         );
+                      }
                       return ListView.builder(
                         padding: const EdgeInsets.all(12),
                         itemCount: notes.length,
@@ -862,10 +864,11 @@ class _ClassroomEventCenter extends StatelessWidget {
                   ValueListenableBuilder<List<_RoomToast>>(
                     valueListenable: history,
                     builder: (context, entries, _) {
-                      if (entries.isEmpty)
+                      if (entries.isEmpty) {
                         return Center(
                           child: Text(zh ? '暂无近期事件' : 'No recent events'),
                         );
+                      }
                       return ListView.separated(
                         padding: const EdgeInsets.all(12),
                         itemCount: entries.length,
