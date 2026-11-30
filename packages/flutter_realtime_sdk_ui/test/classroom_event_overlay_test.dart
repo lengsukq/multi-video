@@ -3,6 +3,75 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_realtime_sdk_ui/flutter_realtime_sdk_ui.dart';
 
 void main() {
+  for (final configuration in [
+    (const Size(320, 640), 1.0),
+    (const Size(393, 873), 1.3),
+    (const Size(640, 360), 1.0),
+    (const Size(800, 1024), 1.0),
+    (const Size(1280, 800), 1.0),
+    (const Size(320, 640), 2.0),
+  ]) {
+    testWidgets(
+      'classroom message center fits ${configuration.$1} at ${configuration.$2}x and shows focused poll once',
+      (tester) async {
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = configuration.$1;
+        addTearDown(tester.view.resetDevicePixelRatio);
+        addTearDown(tester.view.resetPhysicalSize);
+        final repo = _TestRepository()..role = ClassroomRole.student;
+        final session = ClassroomSession(
+          repo,
+          pollInterval: const Duration(hours: 1),
+        );
+        await session.start();
+        await tester.pumpWidget(
+          MaterialApp(
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(
+                context,
+              ).copyWith(textScaler: TextScaler.linear(configuration.$2)),
+              child: child!,
+            ),
+            home: Scaffold(
+              body: Align(
+                alignment: Alignment.topCenter,
+                child: RealtimeClassroomEventOverlay(classroom: session),
+              ),
+            ),
+          ),
+        );
+        repo.activities.add(
+          ClassroomActivity(
+            id: 'focused-poll',
+            kind: ClassroomActivityKind.poll,
+            title: 'Satisfaction poll',
+            options: const [
+              'Very satisfied with the classroom interaction and teaching materials',
+              'Satisfied',
+              'Neutral',
+              'Dissatisfied',
+            ],
+            closed: false,
+            responseCount: 123456,
+          ),
+        );
+        repo.revision++;
+        await session.refresh();
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Activity published: Satisfaction poll'));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const ValueKey('focused-poll')), findsOneWidget);
+        expect(find.text('Satisfaction poll'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+        await tester.tap(find.byTooltip('Close'));
+        await tester.pumpAndSettle();
+        expect(find.byType(Dialog), findsNothing);
+        await tester.pumpWidget(const SizedBox.shrink());
+        await session.dispose();
+      },
+    );
+  }
+
   testWidgets('student sees every announcement from a batch and poll close', (
     tester,
   ) async {

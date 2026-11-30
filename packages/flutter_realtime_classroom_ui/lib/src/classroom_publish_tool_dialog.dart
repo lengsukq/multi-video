@@ -75,14 +75,23 @@ class ClassroomPublishToolDialogState
       context: context,
       builder: (context) => StatefulBuilder(
         builder: (context, update) => AlertDialog(
+          scrollable: true,
           title: Text(zh ? '设置倒计时时长' : 'Set countdown duration'),
           content: SizedBox(
             width: 320,
             height: 220,
-            child: CupertinoTimerPicker(
-              mode: CupertinoTimerPickerMode.hms,
-              initialTimerDuration: selected,
-              onTimerDurationChanged: (value) => update(() => selected = value),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: SizedBox(
+                width: 320,
+                height: 216,
+                child: CupertinoTimerPicker(
+                  mode: CupertinoTimerPickerMode.hms,
+                  initialTimerDuration: selected,
+                  onTimerDurationChanged: (value) =>
+                      update(() => selected = value),
+                ),
+              ),
             ),
           ),
           actions: [

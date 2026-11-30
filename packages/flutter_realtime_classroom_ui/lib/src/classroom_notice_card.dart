@@ -44,11 +44,13 @@ class ClassroomNoticeCard extends StatelessWidget {
                 child: Icon(icon, size: 17, color: fgColor),
               ),
               const SizedBox(width: 10),
-              RealtimePill(
-                label: s.t(isFocus ? 'focus' : 'announcement'),
-                foreground: fgColor,
-                background: bgColor,
-                borderColor: borderColor,
+              Flexible(
+                child: RealtimePill(
+                  label: s.t(isFocus ? 'focus' : 'announcement'),
+                  foreground: fgColor,
+                  background: bgColor,
+                  borderColor: borderColor,
+                ),
               ),
             ],
           ),

@@ -59,6 +59,80 @@ class Repository implements ClassroomRepository {
 }
 
 void main() {
+  for (final configuration in [
+    (const Size(320, 640), 1.3),
+    (const Size(640, 360), 1.0),
+    (const Size(320, 640), 2.0),
+  ]) {
+    testWidgets(
+      'all classroom publish dialogs fit ${configuration.$1} at ${configuration.$2}x',
+      (tester) async {
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = configuration.$1;
+        addTearDown(tester.view.resetDevicePixelRatio);
+        addTearDown(tester.view.resetPhysicalSize);
+        final session = ClassroomSession(
+          Repository(true),
+          pollInterval: const Duration(hours: 1),
+        );
+        await session.start();
+        for (final kind in ClassroomToolKind.values) {
+          await tester.pumpWidget(
+            MaterialApp(
+              builder: (context, child) => MediaQuery(
+                data: MediaQuery.of(
+                  context,
+                ).copyWith(textScaler: TextScaler.linear(configuration.$2)),
+                child: child!,
+              ),
+              home: Scaffold(
+                body: Builder(
+                  builder: (context) => Center(
+                    child: TextButton(
+                      onPressed: () => showDialog<void>(
+                        context: context,
+                        builder: (dialog) => ClassroomPublishToolDialog(
+                          kind: kind,
+                          classroom: session,
+                          strings: ClassroomStrings.of(dialog),
+                        ),
+                      ),
+                      child: const Text('Open test dialog'),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          );
+          await tester.tap(find.text('Open test dialog'));
+          await tester.pumpAndSettle();
+          expect(find.byType(RealtimeGlassDialog), findsOneWidget);
+          expect(tester.takeException(), isNull, reason: kind.name);
+          if (kind == ClassroomToolKind.timer) {
+            final custom = find.byKey(
+              const ValueKey('classroom-duration-custom'),
+            );
+            await tester.ensureVisible(custom);
+            await tester.tap(custom);
+            await tester.pumpAndSettle();
+            expect(find.byType(AlertDialog), findsOneWidget);
+            expect(tester.takeException(), isNull, reason: 'custom timer');
+            await tester.tap(find.text('Confirm'));
+            await tester.pumpAndSettle();
+          }
+          final cancel = find.text('Cancel').last;
+          await tester.ensureVisible(cancel);
+          await tester.tap(cancel);
+          await tester.pumpAndSettle();
+          expect(find.byType(RealtimeGlassDialog), findsNothing);
+          expect(tester.takeException(), isNull);
+        }
+        await tester.pumpWidget(const SizedBox.shrink());
+        await session.dispose();
+      },
+    );
+  }
+
   test(
     'future minutes excludes past dates, past minutes and midnight overflow',
     () {

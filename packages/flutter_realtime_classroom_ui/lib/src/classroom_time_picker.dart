@@ -104,6 +104,7 @@ class _FutureTimeDialogState extends State<_FutureTimeDialog> {
             minute,
           );
     return AlertDialog(
+      scrollable: true,
       title: Text(zh ? '选择截止时间' : 'Select due time'),
       content: SizedBox(
         width: 300,

@@ -20,12 +20,16 @@ class ClassroomToolsPanel extends StatefulWidget {
     this.showHeader = false,
     this.onClose,
     this.onActionError,
+    this.focusedActivityId,
   });
 
   final ClassroomSession classroom;
   final bool showHeader;
   final VoidCallback? onClose;
   final ValueChanged<RealtimeException>? onActionError;
+
+  /// An activity opened from a notification is shown first, exactly once.
+  final String? focusedActivityId;
 
   @override
   State<ClassroomToolsPanel> createState() => _ClassroomToolsPanelState();
@@ -88,6 +92,10 @@ class _ClassroomToolsPanelState extends State<ClassroomToolsPanel> {
       final s = ClassroomStrings.of(context);
       final style = RealtimeStyle.of(context);
       final timer = tools.timer;
+      final focused = tools.activities
+          .where((activity) => activity.id == widget.focusedActivityId)
+          .firstOrNull;
+      final compact = MediaQuery.sizeOf(context).width < 600;
       final isEmpty =
           tools.notices.isEmpty &&
           tools.homework.isEmpty &&
@@ -168,7 +176,12 @@ class _ClassroomToolsPanelState extends State<ClassroomToolsPanel> {
           ],
           Expanded(
             child: ListView(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+              padding: EdgeInsets.fromLTRB(
+                compact ? 10 : 16,
+                12,
+                compact ? 10 : 16,
+                24,
+              ),
               children: [
                 if (_error != null)
                   Container(
@@ -206,6 +219,14 @@ class _ClassroomToolsPanelState extends State<ClassroomToolsPanel> {
                         ),
                       ],
                     ),
+                  ),
+                if (focused != null)
+                  ClassroomActivityCard(
+                    key: ValueKey(focused.id),
+                    activity: focused,
+                    state: state,
+                    classroom: widget.classroom,
+                    onActionError: _reportError,
                   ),
                 if (state.isTeacher) ...[
                   Padding(
@@ -288,7 +309,9 @@ class _ClassroomToolsPanelState extends State<ClassroomToolsPanel> {
                   ),
                 for (final notice in tools.notices.reversed)
                   ClassroomNoticeCard(key: ValueKey(notice.id), notice: notice),
-                for (final activity in tools.activities.reversed)
+                for (final activity in tools.activities.reversed.where(
+                  (a) => a.id != focused?.id,
+                ))
                   ClassroomActivityCard(
                     key: ValueKey(activity.id),
                     state: state,

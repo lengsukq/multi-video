@@ -14,10 +14,12 @@ class ClassroomAttendancePanel extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const SizedBox(height: 8),
-        Row(
+        Wrap(
+          spacing: 6,
+          runSpacing: 4,
+          crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             Icon(Icons.how_to_reg_rounded, size: 16, color: style.textMuted),
-            const SizedBox(width: 6),
             Text(
               s.t('attendance'),
               style: TextStyle(
@@ -26,7 +28,6 @@ class ClassroomAttendancePanel extends StatelessWidget {
                 color: style.textSecondary,
               ),
             ),
-            const SizedBox(width: 6),
             RealtimePill(
               label: '${state.attendance.length}',
               foreground: style.text,
@@ -79,21 +80,24 @@ class ClassroomAttendancePanel extends StatelessWidget {
                           ],
                         ),
                       ),
-                      RealtimePill(
-                        label:
-                            '${state.attendance[i].onlineDuration.inMinutes} ${s.t('minutes')}',
-                        leadingDotColor: state.attendance[i].online
-                            ? style.success
-                            : style.textMuted,
-                        foreground: state.attendance[i].online
-                            ? style.success
-                            : style.textMuted,
-                        background: state.attendance[i].online
-                            ? style.successSubtle
-                            : style.surfaceSubtle,
-                        borderColor: state.attendance[i].online
-                            ? style.success.withValues(alpha: 0.35)
-                            : style.border,
+                      const SizedBox(width: 8),
+                      Flexible(
+                        child: RealtimePill(
+                          label:
+                              '${state.attendance[i].onlineDuration.inMinutes} ${s.t('minutes')}',
+                          leadingDotColor: state.attendance[i].online
+                              ? style.success
+                              : style.textMuted,
+                          foreground: state.attendance[i].online
+                              ? style.success
+                              : style.textMuted,
+                          background: state.attendance[i].online
+                              ? style.successSubtle
+                              : style.surfaceSubtle,
+                          borderColor: state.attendance[i].online
+                              ? style.success.withValues(alpha: 0.35)
+                              : style.border,
+                        ),
                       ),
                     ],
                   ),

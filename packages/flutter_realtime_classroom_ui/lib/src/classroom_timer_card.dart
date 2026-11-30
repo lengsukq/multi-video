@@ -74,116 +74,132 @@ class _ClassroomTimerCardState extends State<ClassroomTimerCard> {
           margin: const EdgeInsets.only(bottom: 12),
           padding: const EdgeInsets.all(14),
           radius: RealtimeUiTokens.cardRadius,
-          child: Row(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Container(
-                width: 40,
-                height: 40,
-                decoration: BoxDecoration(
-                  color: RealtimeUiTokens.iosOrange.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(
-                    RealtimeUiTokens.compactRadius,
-                  ),
-                  border: Border.all(
-                    color: RealtimeUiTokens.iosOrange.withValues(alpha: 0.25),
-                  ),
-                ),
-                child: const Icon(
-                  Icons.timer_outlined,
-                  size: 20,
-                  color: RealtimeUiTokens.iosOrange,
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      timer.title,
-                      style: TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w700,
-                        color: style.text,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Row(
-                      children: [
-                        if (isEnded)
-                          RealtimePill(
-                            label: s.t('ended'),
-                            foreground: style.danger,
-                            background: style.dangerSubtle,
-                            borderColor: style.danger.withValues(alpha: 0.3),
-                          )
-                        else
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 2,
-                            ),
-                            decoration: BoxDecoration(
-                              color: style.warningSubtle,
-                              borderRadius: BorderRadius.circular(6),
-                              border: Border.all(
-                                color: style.warning.withValues(alpha: 0.3),
-                              ),
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(
-                                  Icons.alarm_on_rounded,
-                                  size: 13,
-                                  color: style.warning,
-                                ),
-                                const SizedBox(width: 4),
-                                Text(
-                                  formatted,
-                                  style: TextStyle(
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w700,
-                                    fontFamily: 'monospace',
-                                    color: style.warning,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-              if (state.isTeacher)
-                OutlinedButton.icon(
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: style.danger,
-                    side: BorderSide(
-                      color: style.danger.withValues(alpha: 0.35),
-                    ),
-                    backgroundColor: style.dangerSubtle,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 6,
-                    ),
-                    shape: RoundedRectangleBorder(
+              Row(
+                children: [
+                  Container(
+                    width: 40,
+                    height: 40,
+                    decoration: BoxDecoration(
+                      color: RealtimeUiTokens.iosOrange.withValues(alpha: 0.12),
                       borderRadius: BorderRadius.circular(
                         RealtimeUiTokens.compactRadius,
                       ),
+                      border: Border.all(
+                        color: RealtimeUiTokens.iosOrange.withValues(
+                          alpha: 0.25,
+                        ),
+                      ),
+                    ),
+                    child: const Icon(
+                      Icons.timer_outlined,
+                      size: 20,
+                      color: RealtimeUiTokens.iosOrange,
                     ),
                   ),
-                  icon: const Icon(Icons.stop_circle_outlined, size: 16),
-                  label: Text(
-                    s.t('stopTimer'),
-                    style: const TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          timer.title,
+                          style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w700,
+                            color: style.text,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Wrap(
+                          children: [
+                            if (isEnded)
+                              RealtimePill(
+                                label: s.t('ended'),
+                                foreground: style.danger,
+                                background: style.dangerSubtle,
+                                borderColor: style.danger.withValues(
+                                  alpha: 0.3,
+                                ),
+                              )
+                            else
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 2,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: style.warningSubtle,
+                                  borderRadius: BorderRadius.circular(6),
+                                  border: Border.all(
+                                    color: style.warning.withValues(alpha: 0.3),
+                                  ),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      Icons.alarm_on_rounded,
+                                      size: 13,
+                                      color: style.warning,
+                                    ),
+                                    const SizedBox(width: 4),
+                                    Flexible(
+                                      child: Text(
+                                        formatted,
+                                        style: TextStyle(
+                                          fontSize: 13,
+                                          fontWeight: FontWeight.w700,
+                                          fontFamily: 'monospace',
+                                          color: style.warning,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                          ],
+                        ),
+                      ],
                     ),
                   ),
-                  onPressed: pending ? null : () => run(classroom.stopTimer),
+                ],
+              ),
+              if (state.isTeacher) ...[
+                const SizedBox(height: 10),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: style.danger,
+                      side: BorderSide(
+                        color: style.danger.withValues(alpha: 0.35),
+                      ),
+                      backgroundColor: style.dangerSubtle,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 6,
+                      ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(
+                          RealtimeUiTokens.compactRadius,
+                        ),
+                      ),
+                    ),
+                    icon: const Icon(Icons.stop_circle_outlined, size: 16),
+                    label: Text(
+                      s.t('stopTimer'),
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    onPressed: pending ? null : () => run(classroom.stopTimer),
+                  ),
                 ),
+              ],
             ],
           ),
         );

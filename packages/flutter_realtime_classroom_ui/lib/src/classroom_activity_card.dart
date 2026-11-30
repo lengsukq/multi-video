@@ -73,7 +73,10 @@ class ClassroomActivityCard extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Row(
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 6,
+                          crossAxisAlignment: WrapCrossAlignment.center,
                           children: [
                             RealtimePill(
                               label: s.chinese
@@ -83,7 +86,6 @@ class ClassroomActivityCard extends StatelessWidget {
                               background: bgColor,
                               borderColor: borderColor,
                             ),
-                            const SizedBox(width: 6),
                             if (activity.closed)
                               RealtimePill(
                                 label: s.t('ended'),
@@ -101,6 +103,13 @@ class ClassroomActivityCard extends StatelessWidget {
                                   alpha: 0.3,
                                 ),
                               ),
+                            RealtimePill(
+                              label:
+                                  '${s.t('responses')}: ${activity.responseCount}',
+                              foreground: style.textMuted,
+                              background: style.surfaceSubtle,
+                              borderColor: style.border,
+                            ),
                           ],
                         ),
                         const SizedBox(height: 6),
@@ -115,12 +124,6 @@ class ClassroomActivityCard extends StatelessWidget {
                         ),
                       ],
                     ),
-                  ),
-                  RealtimePill(
-                    label: '${s.t('responses')}: ${activity.responseCount}',
-                    foreground: style.textMuted,
-                    background: style.surfaceSubtle,
-                    borderColor: style.border,
                   ),
                 ],
               ),
@@ -152,12 +155,14 @@ class ClassroomActivityCard extends StatelessWidget {
                           color: style.textMuted,
                         ),
                         const SizedBox(width: 6),
-                        Text(
-                          s.t('studentAnswers'),
-                          style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
-                            color: style.textSecondary,
+                        Flexible(
+                          child: Text(
+                            s.t('studentAnswers'),
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                              color: style.textSecondary,
+                            ),
                           ),
                         ),
                       ],
@@ -199,11 +204,16 @@ class ClassroomActivityCard extends StatelessWidget {
                                   ),
                                 ),
                               ),
-                              RealtimePill(
-                                label: activity.options[answer.value],
-                                foreground: style.text,
-                                background: style.primarySubtle,
-                                borderColor: style.primaryBorder,
+                              const SizedBox(width: 8),
+                              Flexible(
+                                child: Text(
+                                  activity.options[answer.value],
+                                  textAlign: TextAlign.end,
+                                  style: TextStyle(
+                                    color: style.textSecondary,
+                                    fontSize: 12,
+                                  ),
+                                ),
                               ),
                             ],
                           ),
@@ -380,23 +390,19 @@ class ClassroomActivityCard extends StatelessWidget {
                     ],
                     if (activity.counts != null) ...[
                       const SizedBox(width: 8),
-                      Text(
-                        '${(percent * 100).round()}%',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                          color: showCorrect
-                              ? style.success
-                              : (isSelf ? style.primary : style.textSecondary),
-                        ),
-                      ),
-                      const SizedBox(width: 4),
-                      Text(
-                        '($count)',
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w500,
-                          color: style.textMuted,
+                      Flexible(
+                        child: Text(
+                          '${(percent * 100).round()}% ($count)',
+                          textAlign: TextAlign.end,
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: showCorrect
+                                ? style.success
+                                : (isSelf
+                                      ? style.primary
+                                      : style.textSecondary),
+                          ),
                         ),
                       ),
                     ],

@@ -777,143 +777,130 @@ class _ClassroomEventCenter extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final zh = RealtimeStrings.of(context).isZh;
-    return Dialog(
-      child: SizedBox(
-        width: 540,
-        height: MediaQuery.sizeOf(context).height * .72,
-        child: DefaultTabController(
-          length: 3,
-          initialIndex: initialTab,
-          child: Column(
-            children: [
-              ListTile(
-                title: Text(zh ? '课堂消息中心' : 'Classroom messages'),
-                trailing: IconButton(
-                  icon: const Icon(Icons.close),
-                  onPressed: () => Navigator.pop(context),
-                ),
+    final size = MediaQuery.sizeOf(context);
+    final compact = size.width < 600 || size.height < 480;
+    final content = SizedBox(
+      width: compact ? double.infinity : 600,
+      height: compact ? double.infinity : size.height * .80,
+      child: DefaultTabController(
+        length: 3,
+        initialIndex: initialTab,
+        child: Column(
+          children: [
+            ListTile(
+              title: Text(zh ? '课堂消息中心' : 'Classroom messages'),
+              trailing: IconButton(
+                tooltip: zh ? '关闭' : 'Close',
+                icon: const Icon(Icons.close),
+                onPressed: () => Navigator.pop(context),
               ),
-              TabBar(
-                tabs: [
-                  Tab(text: zh ? '课堂工具' : 'Tools'),
-                  Tab(text: zh ? '公开记录' : 'Shared notes'),
-                  Tab(text: zh ? '近期事件' : 'Recent events'),
+            ),
+            TabBar(
+              isScrollable:
+                  compact || MediaQuery.textScalerOf(context).scale(14) > 18,
+              tabAlignment:
+                  compact || MediaQuery.textScalerOf(context).scale(14) > 18
+                  ? TabAlignment.start
+                  : TabAlignment.fill,
+              tabs: [
+                Tab(text: zh ? '课堂工具' : 'Tools'),
+                Tab(text: zh ? '公开记录' : 'Shared notes'),
+                Tab(text: zh ? '近期事件' : 'Recent events'),
+              ],
+            ),
+            Expanded(
+              child: TabBarView(
+                children: [
+                  ClassroomToolsPanel(
+                    classroom: classroom,
+                    focusedActivityId: activityId,
+                  ),
+                  StreamBuilder<ClassroomState>(
+                    stream: classroom.states,
+                    initialData: classroom.state,
+                    builder: (context, snapshot) {
+                      final notes = (snapshot.data?.notes ?? <ClassroomNote>[])
+                          .where((note) => note.isPublic)
+                          .toList()
+                          .reversed
+                          .toList();
+                      if (notes.isEmpty)
+                        return Center(
+                          child: Text(zh ? '暂无公开记录' : 'No shared notes yet'),
+                        );
+                      return ListView.builder(
+                        padding: const EdgeInsets.all(12),
+                        itemCount: notes.length,
+                        itemBuilder: (context, i) {
+                          final note = notes[i];
+                          return Card(
+                            child: Padding(
+                              padding: const EdgeInsets.all(12),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    note.isMinutes
+                                        ? (zh ? '课堂纪要' : 'Lesson minutes')
+                                        : note.kind == ClassroomNoteKind.chapter
+                                        ? (zh ? '章节' : 'Chapter')
+                                        : (zh ? '笔记' : 'Note'),
+                                    style: Theme.of(
+                                      context,
+                                    ).textTheme.titleSmall,
+                                  ),
+                                  const SizedBox(height: 8),
+                                  SelectableText(note.text),
+                                ],
+                              ),
+                            ),
+                          );
+                        },
+                      );
+                    },
+                  ),
+                  ValueListenableBuilder<List<_RoomToast>>(
+                    valueListenable: history,
+                    builder: (context, entries, _) {
+                      if (entries.isEmpty)
+                        return Center(
+                          child: Text(zh ? '暂无近期事件' : 'No recent events'),
+                        );
+                      return ListView.separated(
+                        padding: const EdgeInsets.all(12),
+                        itemCount: entries.length,
+                        separatorBuilder: (_, _) => const Divider(height: 1),
+                        itemBuilder: (context, i) {
+                          final item = entries[entries.length - 1 - i];
+                          return ListTile(
+                            title: Text(zh ? item.zh : item.en),
+                            trailing: item.tab == null
+                                ? null
+                                : const Icon(Icons.chevron_right),
+                            onTap: item.tab == null
+                                ? null
+                                : () => DefaultTabController.of(
+                                    context,
+                                  ).animateTo(item.tab!),
+                          );
+                        },
+                      );
+                    },
+                  ),
                 ],
               ),
-              Expanded(
-                child: TabBarView(
-                  children: [
-                    Column(
-                      children: [
-                        if (activityId != null)
-                          Flexible(
-                            child: StreamBuilder<ClassroomState>(
-                              stream: classroom.states,
-                              initialData: classroom.state,
-                              builder: (context, snapshot) {
-                                final state = snapshot.data;
-                                final activity = state?.tools?.activities
-                                    .where((a) => a.id == activityId)
-                                    .firstOrNull;
-                                if (state == null || activity == null)
-                                  return const SizedBox.shrink();
-                                return SingleChildScrollView(
-                                  padding: const EdgeInsets.all(12),
-                                  child: ClassroomActivityCard(
-                                    activity: activity,
-                                    state: state,
-                                    classroom: classroom,
-                                  ),
-                                );
-                              },
-                            ),
-                          ),
-                        Expanded(
-                          child: ClassroomToolsPanel(classroom: classroom),
-                        ),
-                      ],
-                    ),
-                    StreamBuilder<ClassroomState>(
-                      stream: classroom.states,
-                      initialData: classroom.state,
-                      builder: (context, snapshot) {
-                        final notes =
-                            (snapshot.data?.notes ?? <ClassroomNote>[])
-                                .where((note) => note.isPublic)
-                                .toList()
-                                .reversed
-                                .toList();
-                        if (notes.isEmpty)
-                          return Center(
-                            child: Text(zh ? '暂无公开记录' : 'No shared notes yet'),
-                          );
-                        return ListView.builder(
-                          padding: const EdgeInsets.all(12),
-                          itemCount: notes.length,
-                          itemBuilder: (context, i) {
-                            final note = notes[i];
-                            return Card(
-                              child: Padding(
-                                padding: const EdgeInsets.all(12),
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      note.isMinutes
-                                          ? (zh ? '课堂纪要' : 'Lesson minutes')
-                                          : note.kind ==
-                                                ClassroomNoteKind.chapter
-                                          ? (zh ? '章节' : 'Chapter')
-                                          : (zh ? '笔记' : 'Note'),
-                                      style: Theme.of(
-                                        context,
-                                      ).textTheme.titleSmall,
-                                    ),
-                                    const SizedBox(height: 8),
-                                    SelectableText(note.text),
-                                  ],
-                                ),
-                              ),
-                            );
-                          },
-                        );
-                      },
-                    ),
-                    ValueListenableBuilder<List<_RoomToast>>(
-                      valueListenable: history,
-                      builder: (context, entries, _) {
-                        if (entries.isEmpty)
-                          return Center(
-                            child: Text(zh ? '暂无近期事件' : 'No recent events'),
-                          );
-                        return ListView.separated(
-                          padding: const EdgeInsets.all(12),
-                          itemCount: entries.length,
-                          separatorBuilder: (_, _) => const Divider(height: 1),
-                          itemBuilder: (context, i) {
-                            final item = entries[entries.length - 1 - i];
-                            return ListTile(
-                              title: Text(zh ? item.zh : item.en),
-                              trailing: item.tab == null
-                                  ? null
-                                  : const Icon(Icons.chevron_right),
-                              onTap: item.tab == null
-                                  ? null
-                                  : () => DefaultTabController.of(
-                                      context,
-                                    ).animateTo(item.tab!),
-                            );
-                          },
-                        );
-                      },
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
+    );
+    if (compact) {
+      return Dialog.fullscreen(child: SafeArea(child: content));
+    }
+    return Dialog(
+      clipBehavior: Clip.antiAlias,
+      insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
+      child: content,
     );
   }
 }
