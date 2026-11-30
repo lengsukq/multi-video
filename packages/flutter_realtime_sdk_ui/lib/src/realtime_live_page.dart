@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_realtime_sdk_runtime/flutter_realtime_sdk_runtime.dart';
 import '../flutter_realtime_sdk_ui.dart';
 import 'meeting_shared_content.dart';
+import 'realtime_live_cohost_notice.dart';
 import 'prepare_room_page.dart';
 
 /// Responsive broadcast page shared by the Demo and SDK integrations.
@@ -458,9 +459,16 @@ class _RealtimeLivePageState extends State<RealtimeLivePage> {
                       left: 12,
                       right: 12,
                       child: SafeArea(
-                        child: RealtimeRoomEventOverlay(
-                          room: widget.room,
-                          showClassroom: false,
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (widget.room.liveInteractions != null)
+                              const RealtimeLiveCohostNotice(),
+                            RealtimeRoomEventOverlay(
+                              room: widget.room,
+                              showClassroom: false,
+                            ),
+                          ],
                         ),
                       ),
                     ),

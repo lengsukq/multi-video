@@ -137,6 +137,7 @@ class RealtimeLiveCohostButton extends StatelessWidget {
           return const SizedBox.shrink();
         }
         final status = controller.selfCohostStatus;
+        final colors = Theme.of(context).colorScheme;
         final pending = controller.isPending(RealtimeRoomUiAction.liveCohost);
         final (icon, label, active) = switch (status) {
           LiveCohostStatus.approved || LiveCohostStatus.active => (
@@ -155,14 +156,25 @@ class RealtimeLiveCohostButton extends StatelessWidget {
             false,
           ),
         };
+        final waiting = status == LiveCohostStatus.requested;
+        final background = waiting
+            ? colors.secondaryContainer
+            : active
+            ? colors.errorContainer
+            : colors.primaryContainer;
+        final foreground = waiting
+            ? colors.onSecondaryContainer
+            : active
+            ? colors.onErrorContainer
+            : colors.onPrimaryContainer;
         return Tooltip(
           message: label,
           child: FilledButton.icon(
             style: FilledButton.styleFrom(
-              backgroundColor: active
-                  ? RealtimeUiTokens.live
-                  : Colors.white.withValues(alpha: 0.16),
-              foregroundColor: Colors.white,
+              backgroundColor: background,
+              foregroundColor: foreground,
+              disabledBackgroundColor: background,
+              disabledForegroundColor: foreground,
               padding: EdgeInsets.symmetric(
                 horizontal: compact ? 10 : 12,
                 vertical: 8,
@@ -179,18 +191,26 @@ class RealtimeLiveCohostButton extends StatelessWidget {
                 : () {
                     if (status == LiveCohostStatus.none ||
                         status == LiveCohostStatus.declined) {
-                      unawaited(controller.requestCohost());
+                      unawaited(
+                        controller.requestCohost().catchError(
+                          controller.reportActionError,
+                        ),
+                      );
                     } else {
-                      unawaited(controller.cancelCohost());
+                      unawaited(
+                        controller.cancelCohost().catchError(
+                          controller.reportActionError,
+                        ),
+                      );
                     }
                   },
             icon: pending
-                ? const SizedBox(
+                ? SizedBox(
                     width: 16,
                     height: 16,
                     child: CircularProgressIndicator(
                       strokeWidth: 2,
-                      color: Colors.white,
+                      color: foreground,
                     ),
                   )
                 : Icon(icon, size: 18),

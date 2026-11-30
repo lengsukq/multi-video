@@ -39,6 +39,14 @@ class RealtimeRoomUiController extends room_ui.RealtimeRoomUiController {
     });
   }
 
+  void retryCohostMediaRole() {
+    final latest = _liveState;
+    if (latest == null || _syncingCohostRole || isDisposed) return;
+    _failedCohostRole = null;
+    _syncCohostMediaRole(latest);
+    notifyListeners();
+  }
+
   Future<void> publishClassroomActivity({
     required ClassroomActivityKind kind,
     required String title,
@@ -68,7 +76,14 @@ class RealtimeRoomUiController extends room_ui.RealtimeRoomUiController {
   LiveInteractionState? _liveState;
   int _receivedLikeCount = 0;
   bool _syncingCohostRole = false;
+  MediaRole? _failedCohostRole;
   LiveInteractionState? get liveState => _liveState;
+  List<LiveCohostRequest> get pendingCohostRequests =>
+      (_liveState?.cohostRequests ?? const <LiveCohostRequest>[])
+          .where((request) => request.status == LiveCohostStatus.requested)
+          .toList(growable: false);
+  bool get syncingCohostRole => _syncingCohostRole;
+  bool get cohostRoleSwitchFailed => _failedCohostRole != null;
   int get receivedLikeCount => _receivedLikeCount;
   bool get canRequestCohost =>
       _liveState?.cohostSupported == true &&
@@ -85,7 +100,12 @@ class RealtimeRoomUiController extends room_ui.RealtimeRoomUiController {
             state.selfCohostStatus == LiveCohostStatus.active)
         ? MediaRole.participant
         : MediaRole.viewer;
-    if (room.media.role == target) return;
+    if (room.media.role == target) {
+      _failedCohostRole = null;
+      return;
+    }
+    if (_failedCohostRole == target) return;
+    _failedCohostRole = null;
     _syncingCohostRole = true;
     unawaited(_applyCohostMediaRole(target));
   }
@@ -97,12 +117,14 @@ class RealtimeRoomUiController extends room_ui.RealtimeRoomUiController {
         notifyListeners();
       }
     } catch (error) {
+      _failedCohostRole = target;
       reportActionError(error);
     } finally {
       _syncingCohostRole = false;
       final latest = _liveState;
       if (!isDisposed && latest != null) {
         _syncCohostMediaRole(latest);
+        notifyListeners();
       }
     }
   }

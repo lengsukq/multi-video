@@ -3,12 +3,12 @@ import 'package:flutter_realtime_room_ui/flutter_realtime_room_ui.dart'
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_realtime_media_ui/flutter_realtime_media_ui.dart';
-import 'package:flutter_realtime_live_preset/flutter_realtime_live_preset.dart';
 import 'package:flutter_realtime_sdk_runtime/flutter_realtime_sdk_runtime.dart';
 import 'package:flutter_realtime_shared_content_preset/flutter_realtime_shared_content_preset.dart';
 import 'room_ui_controller.dart';
 import 'room_control_components.dart';
 import 'realtime_host_tools_panel.dart';
+import 'realtime_live_cohost_notice.dart';
 import 'realtime_role_presentation.dart';
 import 'realtime_desktop_screen_share_picker.dart';
 
@@ -782,9 +782,6 @@ class RoomLiveComponentsRealtimeHostToolsPanelState
     if (!showWhiteboard && !showCohosts) {
       return const SizedBox.shrink();
     }
-    final requests = liveState?.cohostRequests ?? const <LiveCohostRequest>[];
-    final activeCohosts =
-        liveState?.activeCohosts ?? const <LiveCohostMember>[];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -892,70 +889,7 @@ class RoomLiveComponentsRealtimeHostToolsPanelState
             margin: const EdgeInsets.only(bottom: 10),
             padding: const EdgeInsets.all(14),
             radius: RealtimeUiTokens.cardRadius,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (requests.isEmpty && activeCohosts.isEmpty)
-                  Text(
-                    isZh
-                        ? '暂无连麦请求或连麦观众'
-                        : 'No co-host requests or active guests',
-                    style: TextStyle(fontSize: 12, color: style.textMuted),
-                  ),
-                for (final req in requests) ...[
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          '${req.displayName.isEmpty ? req.userId : req.displayName} (${isZh ? '申请连麦' : 'Requested'})',
-                          style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
-                            color: style.text,
-                          ),
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                      TextButton(
-                        onPressed: () =>
-                            controller.respondCohost(req.userId, 'decline'),
-                        child: Text(isZh ? '拒绝' : 'Decline'),
-                      ),
-                      const SizedBox(width: 4),
-                      FilledButton(
-                        onPressed: () =>
-                            controller.respondCohost(req.userId, 'approve'),
-                        child: Text(isZh ? '同意' : 'Approve'),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 6),
-                ],
-                for (final guest in activeCohosts) ...[
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          '${guest.displayName.isEmpty ? guest.userId : guest.displayName} (${isZh ? '连麦中' : 'On mic'})',
-                          style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
-                            color: style.text,
-                          ),
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                      OutlinedButton(
-                        onPressed: () =>
-                            controller.respondCohost(guest.userId, 'end'),
-                        child: Text(isZh ? '下麦' : 'Remove'),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 6),
-                ],
-              ],
-            ),
+            child: RealtimeLiveCohostQueue(controller: controller),
           ),
         ],
       ],
@@ -971,7 +905,11 @@ Future<void> showRealtimeHostToolsBottomSheet(
   Future<List<MediaBackgroundImagePreset>>? imagePresetsFuture,
   List<Widget> extraTools = const [],
 }) {
-  final targetRoom = room ?? RealtimeRoomUiScope.maybeOf(context)?.room;
+  final inheritedController = RealtimeRoomUiScope.maybeOf(context);
+  final targetRoom = room ?? inheritedController?.room;
+  final sharedController = identical(targetRoom, inheritedController?.room)
+      ? inheritedController
+      : null;
   return showRealtimeGlassBottomSheet<void>(
     context: context,
     isScrollControlled: true,
@@ -990,7 +928,11 @@ Future<void> showRealtimeHostToolsBottomSheet(
           child: SizedBox(
             height: MediaQuery.sizeOf(sheetContext).height * 0.76,
             child: targetRoom != null
-                ? RealtimeRoomUiScope(room: targetRoom, child: content)
+                ? RealtimeRoomUiScope(
+                    room: targetRoom,
+                    controller: sharedController,
+                    child: content,
+                  )
                 : content,
           ),
         ),

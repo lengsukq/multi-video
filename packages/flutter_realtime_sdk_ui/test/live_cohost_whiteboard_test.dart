@@ -61,16 +61,47 @@ void main() {
       // Viewer sees Request mic and no microphone/camera toggles initially.
       expect(find.text('Request mic'), findsOneWidget);
       expect(find.byType(RealtimeDockMicrophoneButton), findsNothing);
+      final button = tester.widget<FilledButton>(
+        find.descendant(
+          of: find.byType(RealtimeLiveCohostButton),
+          matching: find.byType(FilledButton),
+        ),
+      );
+      final fg = button.style!.foregroundColor!.resolve({})!;
+      final bg = button.style!.backgroundColor!.resolve({})!;
+      final a = fg.computeLuminance();
+      final b = bg.computeLuminance();
+      expect(
+        ((a > b ? a : b) + .05) / ((a < b ? a : b) + .05),
+        greaterThan(4.5),
+      );
 
       await tester.tap(find.text('Request mic'));
       await tester.pumpAndSettle();
       expect(liveRepo.actions, contains('requestCohost'));
       expect(find.text('Cancel'), findsOneWidget);
+      expect(find.text('Request sent. Waiting for the host.'), findsOneWidget);
+
+      liveRepo.currentState = LiveInteractionState(
+        roomCode: 'live-1',
+        revision: 3,
+        selfUserId: 'viewer-1',
+        recipientId: 'host-1',
+        canSendGift: true,
+        cohostSupported: true,
+        selfCohostStatus: LiveCohostStatus.declined,
+      );
+      await room.liveInteractions!.refresh();
+      await tester.pumpAndSettle();
+      expect(find.text('The host declined your mic request.'), findsOneWidget);
+      expect(find.text('Request mic'), findsOneWidget);
+      await tester.tap(find.text('Request mic'));
+      await tester.pumpAndSettle();
 
       // Simulate host approving co-host request.
       liveRepo.currentState = LiveInteractionState(
         roomCode: 'live-1',
-        revision: 2,
+        revision: 5,
         selfUserId: 'viewer-1',
         recipientId: 'host-1',
         canSendGift: true,
@@ -88,6 +119,12 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(room.media.role, MediaRole.participant);
+      expect(
+        find.text(
+          'Mic approved. Microphone and camera controls are available.',
+        ),
+        findsOneWidget,
+      );
       expect(find.text('Leave mic'), findsOneWidget);
       expect(find.byType(RealtimeDockMicrophoneButton), findsOneWidget);
       expect(find.byType(RealtimeDockCameraButton), findsOneWidget);
@@ -100,6 +137,10 @@ void main() {
       expect(liveRepo.actions, contains('cancelCohost'));
       expect(room.media.role, MediaRole.viewer);
       expect(find.text('Request mic'), findsOneWidget);
+      expect(
+        find.text('Co-hosting ended. Returning to audience mode.'),
+        findsOneWidget,
+      );
 
       await tester.runAsync(room.dispose);
       await tester.pump();
@@ -172,6 +213,17 @@ void main() {
           ),
         ),
       );
+      await tester.pumpAndSettle();
+
+      // Pending requests are visible without manually opening the host tools.
+      expect(find.text('Mic requests (1)'), findsOneWidget);
+      expect(find.textContaining('Bob'), findsOneWidget);
+      await tester.tap(find.text('Manage'));
+      await tester.pumpAndSettle();
+      expect(find.text('Audience Co-Hosts'), findsOneWidget);
+      expect(find.textContaining('Bob'), findsOneWidget);
+      expect(find.textContaining('Alice'), findsOneWidget);
+      await tester.tap(find.text('Close'));
       await tester.pumpAndSettle();
 
       // Open Host Tools bottom sheet from rail button.
