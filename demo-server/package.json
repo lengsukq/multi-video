@@ -2,6 +2,7 @@
   "name": "chime-demo-server",
   "version": "0.1.0",
   "private": true,
+  "packageManager": "pnpm@11.2.2",
   "description": "Reference provider-adapter media backend for Chime, LiveKit, Agora, TRTC, and future RTC providers.",
   "type": "module",
   "main": "server.ts",
@@ -12,7 +13,7 @@
     "start": "node --env-file-if-exists=.env server.ts",
     "test": "node --test test/*.test.ts",
     "typecheck": "tsc --noEmit",
-    "check": "npm run typecheck && npm test"
+    "check": "pnpm run typecheck && pnpm test"
   },
   "dependencies": {
     "@alicloud/live20161101": "^3.0.2",

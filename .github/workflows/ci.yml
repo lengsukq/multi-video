@@ -234,20 +234,25 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: '11.2.2'
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
-          cache: npm
-          cache-dependency-path: demo-server/package-lock.json
+          cache: pnpm
+          cache-dependency-path: |
+            demo-server/pnpm-lock.yaml
+            tool/provider_web_assets/pnpm-lock.yaml
       - name: Install declared backend dependencies
         working-directory: demo-server
-        run: npm ci
+        run: pnpm install --frozen-lockfile
       - name: Install Web bridge test dependencies
         working-directory: tool/provider_web_assets
-        run: npm ci
+        run: pnpm install --frozen-lockfile
       - name: Check backend contracts
         working-directory: demo-server
-        run: npm run check
+        run: pnpm run check
       - name: Test browser and desktop bridges
         run: >-
           node --test

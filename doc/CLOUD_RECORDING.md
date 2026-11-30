@@ -232,7 +232,7 @@ Bucket 或存储服务可先留空，实际测试录制之前必须开通、授�
 
 ```sh
 cd demo-server
-npm run typecheck
+pnpm run typecheck
 npm test
 
 cd ../packages/flutter_realtime_sdk_runtime

@@ -1,6 +1,6 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "installCommand": "npm ci --include=dev",
+  "installCommand": "pnpm install --frozen-lockfile --prod=false",
   "functions": {
     "server.ts": {
       "includeFiles": "public/**"

@@ -1,6 +1,6 @@
 # Demo backend (keys stay here, never in Flutter)
 
-`npm start` is the **single application-backend entry point** for the demo. It
+`pnpm start` is the **single application-backend entry point** for the demo. It
 serves the Flutter room API and the browser dashboard used to switch newly
 created rooms between AWS Chime, LiveKit, Agora, Tencent TRTC, and Alibaba ARTC
 at runtime.
@@ -12,27 +12,27 @@ Node.js 22.18 or newer. No transpile/build step is required for local use.
 
 ```bash
 cd demo-server
-npm install
-AWS_PROFILE=chime-demo npm start
-# or: PORT=3000 CHIME_MEDIA_REGION=ap-southeast-1 AWS_PROFILE=chime-demo npm start
+pnpm install --frozen-lockfile
+AWS_PROFILE=chime-demo pnpm start
+# or: PORT=3000 CHIME_MEDIA_REGION=ap-southeast-1 AWS_PROFILE=chime-demo pnpm start
 ```
 
-`npm start` loads an optional local `.env` file. Keep that file out of version
+`pnpm start` loads an optional local `.env` file. Keep that file out of version
 control; the repository ignore rule already excludes it.
 
 Static type checking and tests:
 
 ```bash
-npm run typecheck
-npm test
+pnpm run typecheck
+pnpm test
 # or both
-npm run check
+pnpm run check
 ```
 
 Optional demo authentication:
 
 ```bash
-DEMO_BEARER_TOKEN=my-local-token AWS_PROFILE=chime-demo npm start
+DEMO_BEARER_TOKEN=my-local-token AWS_PROFILE=chime-demo pnpm start
 ```
 
 When `DEMO_BEARER_TOKEN` is set, room connection endpoints require
@@ -83,7 +83,7 @@ codes stay bound to the provider that originally created them.
 
 ## Provider adapter architecture
 
-The server keeps **one** public entry (`npm start`), but HTTP responsibilities
+The server keeps **one** public entry (`pnpm start`), but HTTP responsibilities
 are no longer all located in `server.ts`:
 
 ```text
@@ -121,7 +121,7 @@ storage service. Server-side secrets must never be returned to the Flutter app.
 
 Shared contracts live in `types.ts`. `ProviderRegistry` accepts only objects
 that satisfy `ProviderAdapter`, so missing create/join/close/summary behavior
-or incompatible join responses fail during `npm run typecheck`.
+or incompatible join responses fail during `pnpm run typecheck`.
 
 The `RoomDirectory` stores the application room-code-to-provider binding, so a
 runtime provider switch only changes newly-created rooms. Chime meeting ids are
@@ -322,14 +322,14 @@ For local LiveKit Server testing:
 ```bash
 bash ../scripts/livekit-dev.sh start
 eval "$(bash ../scripts/livekit-dev.sh env)"
-AWS_PROFILE=chime-demo npm start
+AWS_PROFILE=chime-demo pnpm start
 ```
 
 For Agora testing, put the App ID and App Certificate in the ignored `.env`
 or the server process environment:
 
 ```bash
-AGORA_APP_ID=... AGORA_APP_CERTIFICATE=... npm start
+AGORA_APP_ID=... AGORA_APP_CERTIFICATE=... pnpm start
 ```
 
 The server signs Agora AccessToken2 credentials. `participant` and `host`

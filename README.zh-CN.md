@@ -128,7 +128,7 @@ dependencies:
 参考后端要求 Node.js ≥ 22.18。请在服务端配置供应商凭据，填入设备能够访问的后端地址：Android 模拟器可用 `10.0.2.2`，物理手机需要局域网地址或 HTTPS 域名。
 
 ~~~bash
-cd demo-server && npm install && npm start
+cd demo-server && pnpm install --frozen-lockfile && pnpm start
 # 另开终端：
 cd example && flutter pub get && flutter run -d macos
 ~~~

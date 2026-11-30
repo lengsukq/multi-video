@@ -151,7 +151,7 @@ open the printed URL in a supported browser.
 The checked-in runtime assets are built from pinned dependencies and source in
 `../tool/provider_web_assets`. SDK maintainers can
 install those locked development dependencies with
-`npm ci --prefix ../tool/provider_web_assets`, then
+`pnpm --dir ../tool/provider_web_assets install --frozen-lockfile`, then
 run `../scripts/build_provider_web_assets.sh`. This is only needed when updating
 a pinned browser SDK or bridge source; normal app builds use the bundled files
 directly.

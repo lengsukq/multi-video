@@ -1,6 +1,7 @@
 {
   "name": "flutter-realtime-media-provider-bridge",
   "private": true,
+  "packageManager": "pnpm@11.2.2",
   "version": "0.1.0",
   "description": "Pinned browser SDKs used by Flutter realtime media and chat Web adapters.",
   "type": "module",

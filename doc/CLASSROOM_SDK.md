@@ -291,7 +291,7 @@ the classroom control envelope.
 ## Test commands
 
 ~~~sh
-cd demo-server && npm test && npm run typecheck
+cd demo-server && pnpm test && pnpm run typecheck
 cd ../packages/flutter_realtime_classroom_core && flutter test
 cd ../flutter_realtime_classroom_ui && flutter test
 cd ../flutter_realtime_sdk_runtime && flutter analyze

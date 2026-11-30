@@ -123,7 +123,7 @@ The source facade exports only Runtime. Register the selected provider and optio
 The backend needs Node.js ≥ 22.18. Configure the vendor credentials **server-side**. Its address must be reachable from the app (Android emulator uses `10.0.2.2`, physical devices need LAN/HTTPS).
 
 ~~~bash
-cd demo-server && npm install && npm start
+cd demo-server && pnpm install --frozen-lockfile && pnpm start
 # Separate terminal:
 cd example && flutter pub get && flutter run -d macos
 ~~~
