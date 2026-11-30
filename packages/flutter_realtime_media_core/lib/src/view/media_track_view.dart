@@ -3,8 +3,8 @@ import 'package:flutter/widgets.dart';
 
 import '../model/media_track.dart';
 
-/// Temporarily hides descendant iOS platform video views while a Flutter modal
-/// dialog covers the stage, without unmounting or unbinding native tiles.
+/// Temporarily hides descendant native video views while an in-page Flutter
+/// overlay covers the stage, without unmounting or unbinding native tiles.
 class MediaPlatformViewOcclusion extends InheritedWidget {
   const MediaPlatformViewOcclusion({
     super.key,
@@ -108,8 +108,14 @@ class MediaTrackView extends StatelessWidget {
               child: builtView,
             ),
           );
-    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS) {
-      final occluded = MediaPlatformViewOcclusion.of(context);
+    if (!kIsWeb) {
+      // Native video surfaces can escape Flutter's normal z-order. Subscribe
+      // to the enclosing route's current status so every Navigator dialog
+      // (including those opened by nested classroom tools) is covered, not
+      // just dialogs that manually toggle a page-level occlusion counter.
+      final explicitlyOccluded = MediaPlatformViewOcclusion.of(context);
+      final routeOccluded = ModalRoute.isCurrentOf(context) == false;
+      final occluded = explicitlyOccluded || routeOccluded;
       return Stack(
         fit: StackFit.expand,
         children: [

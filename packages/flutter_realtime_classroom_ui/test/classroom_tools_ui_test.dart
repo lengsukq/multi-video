@@ -4,6 +4,7 @@ import 'package:flutter_realtime_design_ui/flutter_realtime_design_ui.dart';
 import 'package:flutter_realtime_classroom_core/flutter_realtime_classroom_core.dart';
 import 'package:flutter_realtime_classroom_ui/flutter_realtime_classroom_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_realtime_classroom_ui/src/classroom_time_picker.dart';
 
 class Repository implements ClassroomRepository {
   Repository(this.teacher);
@@ -58,6 +59,97 @@ class Repository implements ClassroomRepository {
 }
 
 void main() {
+  test(
+    'future minutes excludes past dates, past minutes and midnight overflow',
+    () {
+      final now = DateTime(2026, 11, 30, 15, 32, 10);
+      expect(classroomFutureMinutes(DateTime(2026, 11, 29), now), isEmpty);
+      final today = classroomFutureMinutes(DateTime(2026, 11, 30), now);
+      expect(today.first, DateTime(2026, 11, 30, 15, 33));
+      expect(today.last, DateTime(2026, 11, 30, 23, 59));
+      expect(classroomFutureMinutes(DateTime(2026, 12, 1), now).length, 1440);
+      expect(
+        classroomFutureMinutes(now, DateTime(2026, 11, 30, 23, 59)),
+        isEmpty,
+      );
+    },
+  );
+
+  testWidgets(
+    'homework uses calendar and future time selection, then publishes a UTC deadline',
+    (tester) async {
+      final repo = Repository(true);
+      final session = ClassroomSession(
+        repo,
+        pollInterval: const Duration(hours: 1),
+      );
+      await session.start();
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(body: ClassroomToolsPanel(classroom: session)),
+        ),
+      );
+      await tester.tap(find.text('Homework'));
+      await tester.pumpAndSettle();
+      expect(find.byType(TextField), findsNWidgets(2));
+      await tester.enterText(find.byType(TextField).at(0), 'Practice');
+      await tester.enterText(find.byType(TextField).at(1), 'Read chapter 1');
+      await tester.tap(find.byKey(const ValueKey('classroom-homework-due')));
+      await tester.pumpAndSettle();
+      expect(find.byType(DatePickerDialog), findsOneWidget);
+      await tester.tap(find.text('OK'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('classroom-due-hour')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('classroom-due-minute')),
+        findsOneWidget,
+      );
+      await tester.tap(find.byKey(const ValueKey('classroom-due-confirm')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Publish'));
+      await tester.pumpAndSettle();
+      final due = DateTime.parse(repo.calls.single.$2['dueAt'] as String);
+      expect(due.isUtc, isTrue);
+      expect(due.isAfter(DateTime.now()), isTrue);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await session.dispose();
+    },
+  );
+
+  testWidgets(
+    'timer presets and poll templates publish without manual numeric or options entry',
+    (tester) async {
+      final repo = Repository(true);
+      final session = ClassroomSession(
+        repo,
+        pollInterval: const Duration(hours: 1),
+      );
+      await session.start();
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(body: ClassroomToolsPanel(classroom: session)),
+        ),
+      );
+      await tester.tap(find.text('Timer'));
+      await tester.pumpAndSettle();
+      expect(find.byType(TextField), findsOneWidget);
+      await tester.enterText(find.byType(TextField), 'Exercise');
+      await tester.tap(find.byKey(const ValueKey('classroom-duration-10')));
+      await tester.tap(find.text('Publish'));
+      await tester.pumpAndSettle();
+      expect(repo.calls.single.$2['seconds'], 600);
+      await tester.tap(find.text('Poll'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField).at(0), 'Ready?');
+      await tester.tap(find.text('Yes / No'));
+      await tester.tap(find.text('Publish'));
+      await tester.pumpAndSettle();
+      expect(repo.calls.last.$2['options'], ['Yes', 'No']);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await session.dispose();
+    },
+  );
+
   testWidgets('tools sheet header fits 320px at 200% text scaling', (
     tester,
   ) async {

@@ -26,8 +26,11 @@ test('classroom tool publication is privileged and retains immutable snapshots',
   assert.throws(() => act('notice.publish', { kind: 'announcement', text: 'Changed' }, false, 'notice-id-001'), /Reused eventId/);
   act('notice.publish', { kind: 'focus', text: 'Focus' });
   assert.equal(first.tools.notices.length, 1);
-  const homework = act('homework.publish', { title: 'Practice', instructions: 'Read chapter 1', dueAt: '2026-10-10T12:00:00Z' });
+  const homework = act('homework.publish', { title: 'Practice', instructions: 'Read chapter 1', dueAt: new Date(Date.now() + 3600000).toISOString() });
   assert.equal(homework.tools.homework[0]?.title, 'Practice');
+  assert.throws(() => act('homework.publish', { title: 'Past', instructions: 'Past', dueAt: new Date(Date.now() - 60000).toISOString() }), /future/);
+  assert.throws(() => act('homework.publish', { title: 'Invalid', instructions: 'Invalid', dueAt: 'not-a-date' }), /Invalid due date/);
+  assert.equal(act('homework.publish', { title: 'Optional', instructions: 'No deadline' }).tools.homework[1]?.dueAt, undefined);
   assert.throws(() => act('material.share', { title: 'Bad link', url: 'javascript:alert(1)' }), /HTTP/);
   const material = act('material.share', { title: 'Slides', url: 'https://example.test/slides.pdf' });
   assert.equal(material.tools.materials[0]?.url, 'https://example.test/slides.pdf');

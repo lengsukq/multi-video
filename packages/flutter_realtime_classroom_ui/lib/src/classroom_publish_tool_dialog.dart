@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/cupertino.dart'
+    show CupertinoTimerPicker, CupertinoTimerPickerMode;
+import 'classroom_time_picker.dart';
 import 'package:flutter_realtime_classroom_core/flutter_realtime_classroom_core.dart';
 import 'package:flutter_realtime_media_ui/flutter_realtime_media_ui.dart';
 import 'classroom_strings.dart';
@@ -26,8 +29,8 @@ class ClassroomPublishToolDialogState
     extends State<ClassroomPublishToolDialog> {
   late final TextEditingController _title;
   late final TextEditingController _body;
-  late final TextEditingController _seconds;
-  late final TextEditingController _due;
+  Duration _duration = const Duration(minutes: 5);
+  DateTime? _dueAt;
   int? _correct;
   var _options = <String>[];
   Object? _dialogError;
@@ -38,16 +41,12 @@ class ClassroomPublishToolDialogState
     super.initState();
     _title = TextEditingController();
     _body = TextEditingController();
-    _seconds = TextEditingController(text: '300');
-    _due = TextEditingController();
   }
 
   @override
   void dispose() {
     _title.dispose();
     _body.dispose();
-    _seconds.dispose();
-    _due.dispose();
     super.dispose();
   }
 
@@ -56,6 +55,86 @@ class ClassroomPublishToolDialogState
       .map((value) => value.trim())
       .where((value) => value.isNotEmpty)
       .toList();
+
+  String _durationLabel(Duration value, bool zh) {
+    final h = value.inHours;
+    final m = value.inMinutes % 60;
+    final s = value.inSeconds % 60;
+    return [
+      if (h > 0) '$h${zh ? ' 小时' : ' h'}',
+      if (m > 0) '$m${zh ? ' 分钟' : ' min'}',
+      if (s > 0 || value == Duration.zero) '$s${zh ? ' 秒' : ' sec'}',
+    ].join(' ');
+  }
+
+  Future<void> _pickDuration(bool zh) async {
+    var selected = _duration.inHours >= 24
+        ? const Duration(hours: 23, minutes: 59, seconds: 59)
+        : _duration;
+    final result = await showDialog<Duration>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, update) => AlertDialog(
+          title: Text(zh ? '设置倒计时时长' : 'Set countdown duration'),
+          content: SizedBox(
+            width: 320,
+            height: 220,
+            child: CupertinoTimerPicker(
+              mode: CupertinoTimerPickerMode.hms,
+              initialTimerDuration: selected,
+              onTimerDurationChanged: (value) => update(() => selected = value),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: Text(zh ? '取消' : 'Cancel'),
+            ),
+            FilledButton(
+              onPressed: selected == Duration.zero
+                  ? null
+                  : () => Navigator.pop(context, selected),
+              child: Text(zh ? '确定' : 'Confirm'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (mounted && result != null) {
+      setState(() {
+        _duration = result;
+        _dialogError = null;
+      });
+    }
+  }
+
+  Future<void> _pickDue(bool zh) async {
+    final result = await pickClassroomFutureDateTime(
+      context,
+      initial: _dueAt,
+      chinese: zh,
+    );
+    if (mounted && result != null) {
+      setState(() {
+        _dueAt = result;
+        _dialogError = null;
+      });
+    }
+  }
+
+  void _applyOptions(String text) {
+    setState(() {
+      final selected = _correct != null && _correct! < _options.length
+          ? _options[_correct!]
+          : null;
+      _options = _extractOptions(text);
+      _correct =
+          selected != null && _options.where((v) => v == selected).length == 1
+          ? _options.indexOf(selected)
+          : null;
+      _dialogError = null;
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -90,7 +169,19 @@ class ClassroomPublishToolDialogState
               TextField(
                 controller: _title,
                 enabled: !_publishing,
-                maxLength: single ? 1000 : 120,
+                maxLength: single
+                    ? 1000
+                    : activity
+                    ? 500
+                    : 120,
+                onChanged: (_) {
+                  if (_dialogError != null) setState(() => _dialogError = null);
+                },
+                maxLines: single
+                    ? 3
+                    : activity
+                    ? 2
+                    : 1,
                 style: TextStyle(fontSize: 14, color: style.text),
                 decoration: InputDecoration(
                   labelText: strings.t(single ? 'text' : 'title'),
@@ -121,27 +212,23 @@ class ClassroomPublishToolDialogState
                   child: TextField(
                     controller: _body,
                     enabled: !_publishing,
-                    maxLines: activity ? 5 : 3,
-                    maxLength: 2000,
+                    maxLines: kind == 'materials'
+                        ? 2
+                        : activity
+                        ? 5
+                        : 3,
                     style: TextStyle(fontSize: 14, color: style.text),
+                    keyboardType: kind == 'materials'
+                        ? TextInputType.url
+                        : TextInputType.multiline,
+                    maxLength: kind == 'materials' ? 2048 : 2000,
                     onChanged: activity
-                        ? (value) => setState(() {
-                            final selected =
-                                _correct != null && _correct! < _options.length
-                                ? _options[_correct!]
-                                : null;
-                            _options = _extractOptions(value);
-                            _correct =
-                                selected != null &&
-                                    _options
-                                            .where((v) => v == selected)
-                                            .length ==
-                                        1
-                                ? _options.indexOf(selected)
-                                : null;
-                            _dialogError = null;
-                          })
-                        : null,
+                        ? _applyOptions
+                        : (_) {
+                            if (_dialogError != null) {
+                              setState(() => _dialogError = null);
+                            }
+                          },
                     decoration: InputDecoration(
                       labelText: strings.t(
                         activity
@@ -175,75 +262,123 @@ class ClassroomPublishToolDialogState
                     ),
                   ),
                 ),
-              if (kind == 'timer')
-                Padding(
-                  padding: const EdgeInsets.only(top: 8),
-                  child: TextField(
-                    controller: _seconds,
-                    enabled: !_publishing,
-                    keyboardType: TextInputType.number,
-                    style: TextStyle(fontSize: 14, color: style.text),
-                    decoration: InputDecoration(
-                      labelText: strings.t('seconds'),
-                      labelStyle: TextStyle(color: style.textMuted),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(
-                          RealtimeUiTokens.controlRadius,
-                        ),
-                        borderSide: BorderSide(color: style.border),
-                      ),
-                      enabledBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(
-                          RealtimeUiTokens.controlRadius,
-                        ),
-                        borderSide: BorderSide(color: style.border),
-                      ),
-                      focusedBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(
-                          RealtimeUiTokens.controlRadius,
-                        ),
-                        borderSide: BorderSide(
-                          color: style.primary,
-                          width: 1.5,
-                        ),
-                      ),
-                    ),
+              if (activity) ...[
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    zh
+                        ? '${_options.length}/8 个选项 · 每项最多 200 字'
+                        : '${_options.length}/8 options · 200 characters each',
+                    style: TextStyle(color: style.textMuted, fontSize: 12),
                   ),
                 ),
-              if (kind == 'homework')
-                Padding(
-                  padding: const EdgeInsets.only(top: 8),
-                  child: TextField(
-                    controller: _due,
-                    enabled: !_publishing,
-                    style: TextStyle(fontSize: 14, color: style.text),
-                    decoration: InputDecoration(
-                      labelText: 'YYYY-MM-DD (optional)',
-                      labelStyle: TextStyle(color: style.textMuted),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(
-                          RealtimeUiTokens.controlRadius,
+                if (kind == 'poll')
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 6,
+                    children: [
+                      for (final preset in [
+                        (zh ? '是 / 否' : 'Yes / No', zh ? '是\n否' : 'Yes\nNo'),
+                        (
+                          zh ? '满意度' : 'Satisfaction',
+                          zh
+                              ? '非常满意\n满意\n一般\n不满意'
+                              : 'Very satisfied\nSatisfied\nNeutral\nDissatisfied',
                         ),
-                        borderSide: BorderSide(color: style.border),
+                      ])
+                        ActionChip(
+                          label: Text(preset.$1),
+                          onPressed: _publishing
+                              ? null
+                              : () {
+                                  _body.text = preset.$2;
+                                  _applyOptions(preset.$2);
+                                },
+                        ),
+                    ],
+                  ),
+                const SizedBox(height: 8),
+              ],
+              if (kind == 'timer') ...[
+                const SizedBox(height: 8),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(zh ? '倒计时时长' : 'Countdown duration'),
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final minutes in [1, 3, 5, 10, 15, 30, 60])
+                      ChoiceChip(
+                        key: ValueKey('classroom-duration-$minutes'),
+                        label: Text(
+                          _durationLabel(Duration(minutes: minutes), zh),
+                        ),
+                        selected: _duration == Duration(minutes: minutes),
+                        onSelected: _publishing
+                            ? null
+                            : (_) => setState(() {
+                                _duration = Duration(minutes: minutes);
+                                _dialogError = null;
+                              }),
                       ),
-                      enabledBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(
-                          RealtimeUiTokens.controlRadius,
-                        ),
-                        borderSide: BorderSide(color: style.border),
-                      ),
-                      focusedBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(
-                          RealtimeUiTokens.controlRadius,
-                        ),
-                        borderSide: BorderSide(
-                          color: style.primary,
-                          width: 1.5,
-                        ),
-                      ),
-                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                OutlinedButton.icon(
+                  key: const ValueKey('classroom-duration-custom'),
+                  onPressed: _publishing ? null : () => _pickDuration(zh),
+                  icon: const Icon(Icons.timer_outlined),
+                  label: Text(
+                    '${zh ? '自定义' : 'Custom'} · ${_durationLabel(_duration, zh)}',
                   ),
                 ),
+              ],
+              if (kind == 'homework') ...[
+                const SizedBox(height: 8),
+                InputDecorator(
+                  decoration: InputDecoration(
+                    labelText: zh ? '截止时间（选填）' : 'Due date & time (optional)',
+                    border: const OutlineInputBorder(),
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: TextButton.icon(
+                          key: const ValueKey('classroom-homework-due'),
+                          onPressed: _publishing ? null : () => _pickDue(zh),
+                          icon: const Icon(Icons.event_outlined),
+                          label: Text(
+                            _dueAt == null
+                                ? (zh ? '选择日期和时间' : 'Choose date and time')
+                                : classroomDateTimeLabel(context, _dueAt!),
+                          ),
+                        ),
+                      ),
+                      if (_dueAt != null)
+                        IconButton(
+                          tooltip: zh ? '清除截止时间' : 'Clear due time',
+                          onPressed: _publishing
+                              ? null
+                              : () => setState(() {
+                                  _dueAt = null;
+                                  _dialogError = null;
+                                }),
+                          icon: const Icon(Icons.close),
+                        ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  zh
+                      ? '只允许未来时间，按本地时区显示。'
+                      : 'Future times only, shown in your local time zone.',
+                  style: TextStyle(color: style.textMuted, fontSize: 12),
+                ),
+              ],
               if (kind == 'quiz')
                 DropdownButtonFormField<int>(
                   key: ValueKey((_options.join('\n'), _correct)),
@@ -357,10 +492,40 @@ class ClassroomPublishToolDialogState
           onPressed: _publishing
               ? null
               : () async {
+                  final title = _title.text.trim();
+                  final body = _body.text.trim();
+                  final url = kind == 'materials' ? Uri.tryParse(body) : null;
+                  final invalidInput = title.isEmpty
+                      ? (zh ? '请输入标题或内容。' : 'Enter a title or content.')
+                      : kind == 'homework' && body.isEmpty
+                      ? (zh ? '请输入作业内容。' : 'Enter homework instructions.')
+                      : kind == 'homework' &&
+                            _dueAt != null &&
+                            !_dueAt!.isAfter(DateTime.now())
+                      ? (zh
+                            ? '截止时间必须晚于当前时间。'
+                            : 'Due time must be in the future.')
+                      : kind == 'materials' &&
+                            (url == null ||
+                                !['http', 'https'].contains(url.scheme) ||
+                                url.host.isEmpty ||
+                                url.userInfo.isNotEmpty)
+                      ? (zh
+                            ? '请输入有效的 HTTP(S) 链接。'
+                            : 'Enter a valid HTTP(S) link.')
+                      : null;
+                  if (invalidInput != null) {
+                    setState(() => _dialogError = invalidInput);
+                    return;
+                  }
                   if (activity) {
                     _options = _extractOptions(_body.text);
                     final invalid = _options.length < 2 || _options.length > 8
                         ? (zh ? '请输入 2–8 个选项。' : 'Enter 2–8 options.')
+                        : _options.any((option) => option.length > 200)
+                        ? (zh
+                              ? '每个选项最多 200 字。'
+                              : 'Each option must be at most 200 characters.')
                         : _options.toSet().length != _options.length
                         ? (zh ? '选项不能重复。' : 'Options must be distinct.')
                         : kind == 'quiz' &&
@@ -386,17 +551,10 @@ class ClassroomPublishToolDialogState
                       case 'focus':
                         await session.remindFocus(_title.text.trim());
                       case 'homework':
-                        final dueText = _due.text.trim();
-                        final dueAt = dueText.isEmpty
-                            ? null
-                            : DateTime.tryParse(dueText);
-                        if (dueText.isNotEmpty && dueAt == null) {
-                          throw const FormatException('Invalid due date');
-                        }
                         await session.publishHomework(
                           title: _title.text.trim(),
                           instructions: _body.text.trim(),
-                          dueAt: dueAt,
+                          dueAt: _dueAt,
                         );
                       case 'materials':
                         await session.shareMaterial(
@@ -404,15 +562,9 @@ class ClassroomPublishToolDialogState
                           url: _body.text.trim(),
                         );
                       case 'timer':
-                        final duration = int.tryParse(_seconds.text.trim());
-                        if (duration == null) {
-                          throw const FormatException(
-                            'Use a duration in seconds',
-                          );
-                        }
                         await session.startTimer(
                           title: _title.text.trim(),
-                          duration: Duration(seconds: duration),
+                          duration: _duration,
                         );
                       case 'quiz':
                       case 'poll':

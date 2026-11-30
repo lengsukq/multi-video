@@ -64,9 +64,10 @@ class _ClassroomTimerCardState extends State<ClassroomTimerCard> {
       onActionError: onActionError,
       builder: (context, run, pending) {
         final remaining = timer.remaining();
-        final isEnded = remaining.inSeconds == 0;
-        final minutes = remaining.inMinutes;
-        final seconds = (remaining.inSeconds % 60).toString().padLeft(2, '0');
+        final isEnded = remaining <= Duration.zero;
+        final totalSeconds = (remaining.inMilliseconds + 999) ~/ 1000;
+        final minutes = totalSeconds ~/ 60;
+        final seconds = (totalSeconds % 60).toString().padLeft(2, '0');
         final formatted = '$minutes:$seconds';
 
         return RealtimeCard(

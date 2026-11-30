@@ -1,4 +1,4 @@
-import 'package:flutter/widgets.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_realtime_media_core/flutter_realtime_media_core.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -61,7 +61,7 @@ class _StatefulViewState extends State<_StatefulView> {
 
 void main() {
   testWidgets(
-    'MediaPlatformViewOcclusion hides iOS track offstage without unmounting',
+    'MediaPlatformViewOcclusion hides native track offstage without unmounting',
     (tester) async {
       final events = <String>[];
       const track = _FakeVideoTrack('tile-1');
@@ -93,6 +93,92 @@ void main() {
       expect(find.text('video:tile-1'), findsOneWidget);
       expect(find.text('paused-placeholder'), findsNothing);
     },
-    variant: TargetPlatformVariant.only(TargetPlatform.iOS),
+    variant: const TargetPlatformVariant({
+      TargetPlatform.iOS,
+      TargetPlatform.macOS,
+      TargetPlatform.windows,
+      TargetPlatform.android,
+    }),
+  );
+
+  testWidgets(
+    'Navigator dialogs hide video until the last modal closes without disposing the renderer',
+    (tester) async {
+      final events = <String>[];
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: Stack(
+                fit: StackFit.expand,
+                children: [
+                  MediaTrackView(
+                    renderer: _TrackingRenderer(events),
+                    track: const _FakeVideoTrack('tile-1'),
+                    placeholder: const Text('paused-placeholder'),
+                  ),
+                  Align(
+                    alignment: Alignment.bottomCenter,
+                    child: TextButton(
+                      onPressed: () => showDialog<void>(
+                        context: context,
+                        builder: (dialog) => AlertDialog(
+                          title: const Text('Homework'),
+                          actions: [
+                            TextButton(
+                              onPressed: () => showDialog<void>(
+                                context: dialog,
+                                builder: (nested) => AlertDialog(
+                                  title: const Text('Details'),
+                                  actions: [
+                                    TextButton(
+                                      onPressed: () => Navigator.pop(nested),
+                                      child: const Text('Close details'),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              child: const Text('Open details'),
+                            ),
+                            TextButton(
+                              onPressed: () => Navigator.pop(dialog),
+                              child: const Text('Close homework'),
+                            ),
+                          ],
+                        ),
+                      ),
+                      child: const Text('Open homework'),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('video:tile-1'), findsOneWidget);
+      await tester.tap(find.text('Open homework'));
+      await tester.pumpAndSettle();
+      expect(find.text('Homework'), findsOneWidget);
+      expect(find.text('video:tile-1'), findsNothing);
+      expect(events, ['init:tile-1']);
+      await tester.tap(find.text('Open details'));
+      await tester.pumpAndSettle();
+      expect(find.text('video:tile-1'), findsNothing);
+      await tester.tap(find.text('Close details'));
+      await tester.pumpAndSettle();
+      expect(find.text('video:tile-1'), findsNothing);
+      await tester.tap(find.text('Close homework'));
+      await tester.pumpAndSettle();
+      expect(find.text('video:tile-1'), findsOneWidget);
+      expect(events, ['init:tile-1']);
+    },
+    variant: const TargetPlatformVariant({
+      TargetPlatform.iOS,
+      TargetPlatform.macOS,
+      TargetPlatform.windows,
+      TargetPlatform.android,
+    }),
   );
 }

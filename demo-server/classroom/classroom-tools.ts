@@ -83,6 +83,7 @@ export function applyClassroomTool(
       if (data.dueAt != null) {
         const ms = Date.parse(String(data.dueAt));
         if (!Number.isFinite(ms)) fail('Invalid due date');
+        if (ms <= Date.now()) fail('Due time must be in the future');
         dueAt = new Date(ms).toISOString();
       }
       boundedPush(tools.homework, { id: crypto.randomUUID(), title, instructions, ...(dueAt ? { dueAt } : {}) });
