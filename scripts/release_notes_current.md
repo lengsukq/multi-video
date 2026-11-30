@@ -1,7 +1,8 @@
-## 0.1.0-dev.35
+## 0.1.0-dev.36
 
-- Fix Android AWS IVS live video rendering by switching native previews from `ImagePreviewSurfaceView` (`SurfaceView`) to `ImagePreviewView` (`TextureView`) with `BroadcastConfiguration.AspectMode` (`FILL`/`FIT`) and enabling `handlesVideoFit` for Android in `IvsTrackRenderer`; downgrade IVS pre-join network probe to warning and fix Pre-Join wide/narrow CTA layout (`38341b4`).
-- Add Windows native screen/window capture and WebView2 track binding for AWS Chime and IVS across `flutter_realtime_media_aws_desktop`, `flutter_realtime_media_chime`, `flutter_realtime_media_ivs`, `flutter_aws_chime`, Web provider bridge assets, and single-SDK desktop assembly (`f22a052`).
-- Fix Windows local screen share stalling on waiting placeholder and offscreen WebView2 occlusion across Chime/IVS WebView2 runtime, desktop plugin, and snapshot/renderer mapping (`78890b0`).
-- Record AWS Chime Windows Debug Demo E2E smoke test, capability matrix sync, and Windows process-proxy launch notes (`doc/ACCEPTANCE.md`, `doc/SDK_CAPABILITY_MATRIX.zh-CN.md`, `example/README.md`; `7ecfdd2`).
-- Verification status: architecture checks, scripts unittest suite, all 44 internal package `analyze` and `test` suites, Chrome/VM Web regressions, shared-content regressions, `verify_single_sdk_web_assets`, and staged `flutter analyze --no-pub` / `flutter pub publish --dry-run` run locally; interactive `flutter pub publish` confirmation remains with the maintainer.
+- Add interactive classroom timers, shared and private lesson notes, shared minutes, and a classroom event center with retained history.
+- Improve classroom homework deadline selection and validation, countdown presets, quiz and poll forms, and responsive mobile/desktop layouts.
+- Prevent native video views from covering Flutter modal dialogs while preserving the underlying rendering session.
+- Improve live co-host request button contrast, persistent host approval reminders, request management, viewer status feedback, and role-switch recovery.
+- Include Darwin WebRTC platform-view fixes, ARTC iOS virtual backgrounds and preview startup fixes, Android consumer ProGuard rules, and room-wide screen capture policy synchronization since dev.35.
+- Verification: this preview requires the repository release gates and staged package analysis/dry-run; real-device provider interoperability and redistribution/license acceptance remain separate.
