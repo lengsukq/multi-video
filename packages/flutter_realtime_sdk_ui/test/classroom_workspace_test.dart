@@ -268,6 +268,146 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets(
+    'students read only shared notes and minutes without edit controls',
+    (tester) async {
+      final repository = _NotesRepository(teacher: false);
+      repository.notes.addAll([
+        ClassroomNote(
+          id: 'private',
+          text: 'Private reminder',
+          kind: ClassroomNoteKind.note,
+          authorUserId: 'teacher',
+          createdAt: DateTime.utc(2026),
+          elapsedSeconds: 10,
+        ),
+        ClassroomNote(
+          id: 'public',
+          text: 'Shared exercise',
+          kind: ClassroomNoteKind.chapter,
+          authorUserId: 'teacher',
+          createdAt: DateTime.utc(2026),
+          elapsedSeconds: 20,
+          isPublic: true,
+        ),
+        ClassroomNote(
+          id: 'minutes',
+          text: 'Shared lesson minutes',
+          kind: ClassroomNoteKind.note,
+          authorUserId: 'teacher',
+          createdAt: DateTime.utc(2026),
+          elapsedSeconds: 30,
+          isPublic: true,
+          isMinutes: true,
+        ),
+      ]);
+      final room = await _room(tester, repository);
+      addTearDown(room.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: const Locale('en'),
+          supportedLocales: RealtimeStrings.supportedLocales,
+          localizationsDelegates: RealtimeStrings.localizationsDelegates,
+          home: Scaffold(
+            body: RealtimeRoomUiScope(
+              room: room,
+              child: const RealtimeClassroomSidePanel(
+                initialTabId: RealtimeWorkspaceTab.notes,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Shared exercise'), findsOneWidget);
+      expect(find.text('Shared lesson minutes'), findsOneWidget);
+      expect(find.text('Private reminder'), findsNothing);
+      expect(
+        find.byKey(const ValueKey('classroom-note-compose')),
+        findsNothing,
+      );
+      expect(find.byTooltip('Edit note'), findsNothing);
+      expect(
+        find.byKey(const ValueKey('classroom-minutes-publish')),
+        findsNothing,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'public minutes preview excludes private notes and publishes explicit shared record',
+    (tester) async {
+      final repository = _NotesRepository();
+      repository.notes.addAll([
+        ClassroomNote(
+          id: 'private',
+          text: 'Private reminder',
+          kind: ClassroomNoteKind.note,
+          authorUserId: 'teacher',
+          createdAt: DateTime.utc(2026),
+          elapsedSeconds: 10,
+        ),
+        ClassroomNote(
+          id: 'public',
+          text: 'Shared exercise',
+          kind: ClassroomNoteKind.note,
+          authorUserId: 'teacher',
+          createdAt: DateTime.utc(2026),
+          elapsedSeconds: 20,
+          isPublic: true,
+        ),
+      ]);
+      final room = await _room(tester, repository);
+      addTearDown(room.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: const Locale('en'),
+          supportedLocales: RealtimeStrings.supportedLocales,
+          localizationsDelegates: RealtimeStrings.localizationsDelegates,
+          home: Scaffold(
+            body: RealtimeRoomUiScope(
+              room: room,
+              child: const RealtimeClassroomSidePanel(
+                initialTabId: RealtimeWorkspaceTab.notes,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final publish = find.byKey(const ValueKey('classroom-minutes-publish'));
+      await tester.ensureVisible(publish);
+      await tester.tap(publish);
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.textContaining('Shared exercise'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.textContaining('Private reminder'),
+        ),
+        findsNothing,
+      );
+      await tester.tap(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.text('Publish to students'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(repository.notes.last.isPublic, isTrue);
+      expect(repository.notes.last.isMinutes, isTrue);
+      expect(repository.notes.last.text, contains('Shared exercise'));
+      expect(repository.notes.last.text, isNot(contains('Private reminder')));
+    },
+  );
+
   testWidgets('classroom activities return to overview without closing panel', (
     tester,
   ) async {
@@ -419,6 +559,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(repository.notes, hasLength(1));
       expect(repository.notes.single.text, 'Student follow-up');
+      expect(repository.notes.single.isPublic, isTrue);
       await tester.tap(find.text('Chapter').first);
       await tester.enterText(
         find.byKey(const ValueKey('classroom-note-compose')),
@@ -437,8 +578,17 @@ void main() {
         buildClassroomLessonMinutes(repository.current),
         contains('Student follow-up'),
       );
-      final edit = find.byTooltip('Edit note').first;
-      await tester.ensureVisible(edit);
+      final edit = find.byKey(const ValueKey('classroom-note-edit-note-0'));
+      await tester.scrollUntilVisible(
+        edit,
+        120,
+        scrollable: find
+            .descendant(
+              of: find.byType(RealtimeClassroomNotesPanel),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
       await tester.tap(edit);
       await tester.pumpAndSettle();
       await tester.enterText(
@@ -457,8 +607,31 @@ void main() {
       await tester.pumpAndSettle();
       expect(repository.notes.first.text, 'Student follow-up confirmed');
 
-      final delete = find.byTooltip('Delete note').first;
-      await tester.ensureVisible(delete);
+      final withdraw = find.byTooltip('Make private');
+      await tester.ensureVisible(withdraw.first);
+      await tester.tap(withdraw.first);
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.text('Confirm'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(repository.notes, hasLength(2));
+      expect(repository.notes.first.isPublic, isFalse);
+
+      final delete = find.byKey(const ValueKey('classroom-note-delete-note-0'));
+      await tester.scrollUntilVisible(
+        delete,
+        100,
+        scrollable: find
+            .descendant(
+              of: find.byType(RealtimeClassroomNotesPanel),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
       await tester.tap(delete);
       await tester.pumpAndSettle();
       await tester.tap(
@@ -697,12 +870,14 @@ class _ActivityRepository implements ClassroomRepository {
 }
 
 class _NotesRepository implements ClassroomRepository {
+  _NotesRepository({this.teacher = true});
+  final bool teacher;
   final notes = <ClassroomNote>[];
   int revision = 0;
   ClassroomState get current => ClassroomState(
     roomCode: 'note-room',
-    role: ClassroomRole.teacher,
-    selfUserId: 'teacher',
+    role: teacher ? ClassroomRole.teacher : ClassroomRole.student,
+    selfUserId: teacher ? 'teacher' : 'student',
     revision: revision,
     students: const [],
     questions: const [],
@@ -725,6 +900,8 @@ class _NotesRepository implements ClassroomRepository {
           authorUserId: 'teacher',
           createdAt: DateTime.utc(2026, 10, 21),
           elapsedSeconds: 90,
+          isPublic: command.arguments['isPublic'] == 'true',
+          isMinutes: command.arguments['isMinutes'] == 'true',
         ),
       );
     }
@@ -741,6 +918,10 @@ class _NotesRepository implements ClassroomRepository {
           authorUserId: old.authorUserId,
           createdAt: old.createdAt,
           elapsedSeconds: old.elapsedSeconds,
+          isPublic: command.arguments['isPublic'] == null
+              ? old.isPublic
+              : command.arguments['isPublic'] == 'true',
+          isMinutes: old.isMinutes,
         );
       }
     }

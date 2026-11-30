@@ -34,8 +34,13 @@ test('classroom tool publication is privileged and retains immutable snapshots',
   const timer = act('timer.start', { title: 'Practice', seconds: 60 });
   const remaining = Date.parse(timer.tools.timer!.endsAt) - Date.now();
   assert.ok(remaining > 59000 && remaining <= 60000);
+  assert.throws(() => act('timer.extend', { seconds: 60 }, true), /Teacher permission required/);
+  const extended = act('timer.extend', { seconds: 60 });
+  assert.equal(Date.parse(extended.tools.timer!.endsAt), Date.parse(timer.tools.timer!.endsAt) + 60000);
+  assert.equal(directory.snapshot(entry, false, 'alice').tools.timer!.endsAt, extended.tools.timer!.endsAt);
   act('timer.stop', {});
   assert.equal(directory.snapshot(entry, false).tools.timer, null);
+  assert.throws(() => act('timer.extend', { seconds: 60 }), /No active timer/);
 });
 
 test('quiz hides answer until closed; votes replace rather than multiply', () => {

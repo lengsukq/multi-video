@@ -23,6 +23,7 @@ enum ClassroomToolAction {
   homeworkPublish('homework.publish'),
   materialShare('material.share'),
   timerStart('timer.start'),
+  timerExtend('timer.extend'),
   timerStop('timer.stop'),
   activityPublish('activity.publish'),
   activityAnswer('activity.answer'),

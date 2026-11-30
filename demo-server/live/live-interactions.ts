@@ -176,7 +176,7 @@ export class LiveInteractionDirectory {
     const target = entry.attendees.find(
       person => (person.userId ?? person.externalUserId) === cleanTarget || person.attendeeId === cleanTarget,
     );
-    if (!target) fail('Target participant is offline', 'participant-not-found', 404);
+    if (!target) return fail('Target participant is offline', 'participant-not-found', 404);
     if (target.role === 'host') fail('Cannot change host role', 'forbidden', 403);
     const canonicalUserId = target.userId ?? target.externalUserId;
     const now = new Date().toISOString();

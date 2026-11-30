@@ -157,19 +157,35 @@ class RealtimeRoomUiController extends room_ui.RealtimeRoomUiController {
   bool get canManageClassroomNotes =>
       classroomState?.isTeacher == true && classroomState?.notes != null;
 
-  Future<void> addClassroomNote(String text, {bool chapter = false}) async {
+  Future<void> addClassroomNote(
+    String text, {
+    bool chapter = false,
+    bool isPublic = false,
+  }) async {
     if (!canManageClassroomNotes) return;
     await execute(
       RealtimeRoomUiAction.classroom,
-      () => room.classroom!.addNote(text, chapter: chapter),
+      () => room.classroom!.addNote(text, chapter: chapter, isPublic: isPublic),
     );
   }
 
-  Future<void> updateClassroomNote(String id, String text) async {
+  Future<void> publishClassroomMinutes(String text) async {
     if (!canManageClassroomNotes) return;
     await execute(
       RealtimeRoomUiAction.classroom,
-      () => room.classroom!.updateNote(id, text),
+      () => room.classroom!.publishMinutes(text),
+    );
+  }
+
+  Future<void> updateClassroomNote(
+    String id,
+    String text, {
+    bool? isPublic,
+  }) async {
+    if (!canManageClassroomNotes) return;
+    await execute(
+      RealtimeRoomUiAction.classroom,
+      () => room.classroom!.updateNote(id, text, isPublic: isPublic),
     );
   }
 

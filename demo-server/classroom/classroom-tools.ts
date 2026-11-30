@@ -102,7 +102,20 @@ export function applyClassroomTool(
       tools.timer = { title: text(data.title, 'Title', 120), endsAt: new Date(Date.now() + seconds * 1000).toISOString() };
       break;
     }
-    case 'tool.timer.stop': tools.timer = null; break;
+    case 'tool.timer.extend': {
+      const seconds = integer(data.seconds, 1, 86400);
+      const now = Date.now();
+      const timer = tools.timer;
+      if (!timer || Date.parse(timer.endsAt) <= now) return fail('No active timer', 'invalid-state', 409);
+      const end = Date.parse(timer.endsAt) + seconds * 1000;
+      if (end - now > 86400000) return fail('Timer cannot exceed 24 hours', 'invalid-state', 409);
+      tools.timer = { ...timer, endsAt: new Date(end).toISOString() };
+      break;
+    }
+    case 'tool.timer.stop':
+      if (!tools.timer) return false;
+      tools.timer = null;
+      break;
     case 'tool.activity.publish': {
       if (data.kind !== 'quiz' && data.kind !== 'poll') fail('Unknown activity kind');
       if (!Array.isArray(data.options) || data.options.length < 2 || data.options.length > 8) fail('Use 2-8 options');

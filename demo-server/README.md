@@ -42,10 +42,15 @@ When `DEMO_BEARER_TOKEN` is set, room connection endpoints require
 ### Classroom notes and lesson chapter markers
 
 Teachers may create, update and delete notes (up to 500 per room, maximum
-2000 characters each) and manually mark 140-character lesson chapters. These
-use the authenticated Classroom action endpoint and are included **only in
-teacher snapshots**. The timestamps are measured from room creation and are
-not mapped to a cloud recording seek time.
+2000 characters each), mark 140-character lesson chapters, and publish
+20,000-character lesson minutes. All mutations require the authenticated
+teacher role. Notes are private by default at the API boundary; explicit
+`isPublic: true` shares a record with read-only student snapshots. Older
+records without a visibility flag remain private. Published minutes include
+public classroom records only (along with the visible Q&A and activities);
+the teacher previews the text before publishing. Teachers may withdraw a
+shared record by updating its visibility. Timestamps are measured from
+room creation, not the cloud recording seek timeline.
 
 Without `CLASSROOM_STATE_DIR`, classroom notes remain **in memory only**.
 For single-instance demo deployments set `CLASSROOM_STATE_DIR` to a writable

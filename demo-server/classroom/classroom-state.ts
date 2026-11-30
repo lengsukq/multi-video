@@ -247,10 +247,8 @@ export class ClassroomStateDirectory {
       students, questions,
       feedbackSupported: true,
       feedback: state.feedback.filter(item => isTeacher || item.userId === selfUserId),
-      ...(isTeacher ? {
-        notes: state.notes,
-        notesPersistence: this.store ? 'file' : 'session',
-      } : {}),
+      notes: state.notes.filter(note => isTeacher || note.isPublic === true).map(note => ({ ...note })),
+      notesPersistence: this.store ? 'file' : 'session',
       tools: this.toolsSnapshot(entry, isTeacher, selfUserId),
       attendance: [...state.seenStudents.values()]
         .filter(person => person.userId !== entry.classroomTeacherUserId && (isTeacher || person.userId === selfUserId))
@@ -306,6 +304,14 @@ export class ClassroomStateDirectory {
     const questionId = String(raw.questionId ?? '').trim();
     const noteId = String(raw.noteId ?? '').trim();
     const noteKind = String(raw.kind ?? 'note');
+    const optionalNoteFlag = (value: unknown): boolean | undefined => {
+      if (value == null) return undefined;
+      if (value === true || value === 'true') return true;
+      if (value === false || value === 'false') return false;
+      return fail('Invalid note flag');
+    };
+    const notePublic = action.startsWith('note.') ? optionalNoteFlag(raw.isPublic) : undefined;
+    const noteMinutes = action.startsWith('note.') ? optionalNoteFlag(raw.isMinutes) : undefined;
     const text = String(raw.text ?? '').trim();
     const feedbackKind = String(raw.kind ?? '');
     const operationKey = JSON.stringify(action === 'feedback.send'
@@ -313,7 +319,7 @@ export class ClassroomStateDirectory {
       : action.startsWith('tool.')
       ? [userId, action, target, questionId, text, raw.payload ?? '']
       : action.startsWith('note.')
-      ? [userId, action, text, noteId, noteKind]
+      ? [userId, action, text, noteId, noteKind, ...(notePublic == null && noteMinutes == null ? [] : [notePublic ?? null, noteMinutes ?? null])]
       : [userId, action, target, questionId, text]);
     if (idempotency) {
       const previous = state.handledIds.get(idempotency);
@@ -325,12 +331,18 @@ export class ClassroomStateDirectory {
     let changed = false;
     switch (action) {
       case 'note.add': {
-        if (!text || text.length > 2000) fail('Note must contain 1-2000 characters');
+        const isMinutes = noteMinutes === true;
+        const isPublic = notePublic === true;
+        if (isMinutes && (noteKind !== 'note' || !isPublic)) fail('Minutes must be a public note');
+        const limit = isMinutes ? 20000 : 2000;
+        if (!text || text.length > limit) fail(`Note must contain 1-${limit} characters`);
         if (noteKind !== 'note' && noteKind !== 'chapter') fail('Invalid note kind');
         if (noteKind === 'chapter' && text.length > 140) fail('Chapter title too long');
         if (state.notes.length >= 500) fail('Classroom note limit reached', 'resource-limit', 429);
         state.notes.push({
           id: crypto.randomUUID(), text, kind: noteKind as 'note' | 'chapter',
+          ...(isPublic ? { isPublic: true } : {}),
+          ...(isMinutes ? { isMinutes: true } : {}),
           authorUserId: userId,
           createdAt: new Date().toISOString(),
           elapsedSeconds: Math.max(0, Math.floor(
@@ -344,10 +356,14 @@ export class ClassroomStateDirectory {
         if (!noteId) fail('noteId is required');
         const note = state.notes.find(item => item.id === noteId);
         if (!note) fail('Note does not exist', 'note-not-found', 404);
-        if (!text || text.length > (note!.kind === 'chapter' ? 140 : 2000)) {
+        if (!text || text.length > (note!.kind === 'chapter' ? 140 : note!.isMinutes ? 20000 : 2000)) {
           fail('Note text is missing or too long');
         }
         if (note!.text !== text) { note!.text = text; changed = true; }
+        if (notePublic != null && (note!.isPublic === true) !== notePublic) {
+          note!.isPublic = notePublic;
+          changed = true;
+        }
         break;
       }
       case 'note.delete': {

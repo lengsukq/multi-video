@@ -1,8 +1,11 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show ValueListenable;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_realtime_sdk_runtime/flutter_realtime_sdk_runtime.dart';
 import 'package:flutter_realtime_classroom_preset/flutter_realtime_classroom_preset.dart';
+import 'package:flutter_realtime_classroom_ui/flutter_realtime_classroom_ui.dart';
 import 'package:flutter_realtime_shared_content_preset/flutter_realtime_shared_content_preset.dart';
 import 'package:flutter_realtime_room_ui/flutter_realtime_room_ui.dart'
     show RealtimeRoomUiAction;
@@ -35,9 +38,18 @@ class RealtimeRoomEventOverlay extends StatefulWidget {
 }
 
 class _RoomToast {
-  const _RoomToast(this.id, this.zh, this.en, this.until);
+  const _RoomToast(
+    this.id,
+    this.zh,
+    this.en,
+    this.until, {
+    this.tab,
+    this.activityId,
+  });
   final String id, zh, en;
   final Duration until;
+  final int? tab;
+  final String? activityId;
 }
 
 class _RealtimeRoomEventOverlayState extends State<RealtimeRoomEventOverlay> {
@@ -61,6 +73,12 @@ class _RealtimeRoomEventOverlayState extends State<RealtimeRoomEventOverlay> {
   String? _persistentZh, _persistentEn;
 
   final List<_RoomToast> _visible = [];
+  final _history = ValueNotifier<List<_RoomToast>>([]);
+  int _unread = 0;
+  bool _centerOpen = false;
+  bool _timerBusy = false;
+  DateTime? _expiredTimerNotified;
+  ClassroomTimer? _previousTimer;
 
   @override
   void initState() {
@@ -69,14 +87,24 @@ class _RealtimeRoomEventOverlayState extends State<RealtimeRoomEventOverlay> {
     _clock = Timer.periodic(const Duration(seconds: 1), (timer) {
       _elapsed = Duration(seconds: timer.tick);
       if (!mounted) return;
-      if (_visible.isEmpty && _classroom?.state?.tools?.timer == null) {
-        return;
+      final current = _classroom?.state?.tools?.timer;
+      final active = current != null && current.remaining() > Duration.zero;
+      if (current != null &&
+          !active &&
+          _expiredTimerNotified != current.endsAt) {
+        _expiredTimerNotified = current.endsAt;
+        _show('课堂倒计时已结束', 'Classroom timer finished', tab: 0);
       }
+      if (_visible.isEmpty && !active) return;
       setState(() => _visible.removeWhere((t) => t.until <= _elapsed));
     });
   }
 
   void _subscribe() {
+    _previousTimer = _classroom?.state?.tools?.timer;
+    _expiredTimerNotified = _previousTimer?.remaining() == Duration.zero
+        ? _previousTimer?.endsAt
+        : null;
     _lastMode = widget.room?.sharedContent?.content?.mode;
     _lastRecording = widget.room?.recordingStatus;
     _lastConnection = widget.room?.media.snapshot.state;
@@ -137,6 +165,8 @@ class _RealtimeRoomEventOverlayState extends State<RealtimeRoomEventOverlay> {
       unawaited(_shared?.cancel());
       _persistentZh = _persistentEn = null;
       _visible.clear();
+      _history.value = [];
+      _unread = 0;
       _subscribe();
     }
   }
@@ -144,6 +174,7 @@ class _RealtimeRoomEventOverlayState extends State<RealtimeRoomEventOverlay> {
   @override
   void dispose() {
     _clock?.cancel();
+    _history.dispose();
     unawaited(_roomEvents?.cancel());
     unawaited(_recording?.cancel());
     unawaited(_shared?.cancel());
@@ -236,16 +267,89 @@ class _RealtimeRoomEventOverlayState extends State<RealtimeRoomEventOverlay> {
     }
   }
 
-  void _show(String zh, String en, {String? dedupeKey}) {
+  void _show(
+    String zh,
+    String en, {
+    String? dedupeKey,
+    int? tab,
+    String? activityId,
+  }) {
     final id = dedupeKey ?? '$zh|$en';
     if (!mounted) return;
+    if (_visible.any((toast) => toast.id == id && toast.until > _elapsed))
+      return;
+    final toast = _RoomToast(
+      id,
+      zh,
+      en,
+      _elapsed +
+          widget.toastDuration +
+          (tab == null ? Duration.zero : const Duration(seconds: 5)),
+      tab: tab,
+      activityId: activityId,
+    );
+    if (_classroom != null) {
+      final entries = [..._history.value, toast];
+      _history.value = List.unmodifiable(
+        entries.skip(entries.length > 100 ? entries.length - 100 : 0),
+      );
+    }
     setState(() {
-      if (_visible.any((toast) => toast.id == id && toast.until > _elapsed)) {
-        return;
+      if (tab != null && !_centerOpen) _unread++;
+      if (_visible.length >= 3) {
+        final ordinary = _visible.indexWhere((item) => item.tab == null);
+        if (ordinary >= 0) {
+          _visible.removeAt(ordinary);
+        } else if (tab == null) {
+          return;
+        } else {
+          _visible.removeAt(0);
+        }
       }
-      _visible.add(_RoomToast(id, zh, en, _elapsed + widget.toastDuration));
-      if (_visible.length > 3) _visible.removeAt(0);
+      _visible.add(toast);
     });
+  }
+
+  Future<void> _runTimer(Future<void> Function() action) async {
+    if (_timerBusy || _classroom?.state?.isTeacher != true) return;
+    setState(() => _timerBusy = true);
+    try {
+      await action();
+    } catch (error) {
+      if (mounted) {
+        if (_controller != null) {
+          _controller!.reportActionError(error);
+        } else {
+          ScaffoldMessenger.maybeOf(
+            context,
+          )?.showSnackBar(SnackBar(content: Text(error.toString())));
+        }
+      }
+    } finally {
+      if (mounted) setState(() => _timerBusy = false);
+    }
+  }
+
+  Future<void> _openCenter({int tab = 0, String? activityId}) async {
+    final classroom = _classroom;
+    if (classroom == null || _centerOpen) return;
+    setState(() {
+      _centerOpen = true;
+      _unread = 0;
+    });
+    try {
+      await showDialog<void>(
+        context: context,
+        builder: (dialog) => _ClassroomEventCenter(
+          classroom: classroom,
+          history: _history,
+          initialTab: tab,
+          activityId: activityId,
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _centerOpen = false);
+    }
   }
 
   void _onEvent(ClassroomStateEvent event) {
@@ -318,7 +422,12 @@ class _RealtimeRoomEventOverlayState extends State<RealtimeRoomEventOverlay> {
             ? tools?.notices.lastOrNull
             : tools?.notices.where((n) => n.id == notice.itemId).firstOrNull;
         if (latest != null) {
-          _show('课堂通知：${latest.text}', 'Announcement: ${latest.text}');
+          _show(
+            '课堂通知：${latest.text}',
+            'Announcement: ${latest.text}',
+            tab: 0,
+            dedupeKey: 'notice:${latest.id}',
+          );
         }
       case ClassroomNotificationKind.homeworkPublished:
         final latest = notice.itemId == null
@@ -328,6 +437,8 @@ class _RealtimeRoomEventOverlayState extends State<RealtimeRoomEventOverlay> {
           _show(
             '老师发布了作业：${latest.title}',
             'Homework published: ${latest.title}',
+            tab: 0,
+            dedupeKey: 'homework:${latest.id}',
           );
         }
       case ClassroomNotificationKind.materialShared:
@@ -335,7 +446,12 @@ class _RealtimeRoomEventOverlayState extends State<RealtimeRoomEventOverlay> {
             ? tools?.materials.lastOrNull
             : tools?.materials.where((m) => m.id == notice.itemId).firstOrNull;
         if (latest != null) {
-          _show('老师分享了资料：${latest.title}', 'Material shared: ${latest.title}');
+          _show(
+            '老师分享了资料：${latest.title}',
+            'Material shared: ${latest.title}',
+            tab: 0,
+            dedupeKey: 'material:${latest.id}',
+          );
         }
       case ClassroomNotificationKind.activityPublished:
         final latest = notice.itemId == null
@@ -345,6 +461,9 @@ class _RealtimeRoomEventOverlayState extends State<RealtimeRoomEventOverlay> {
           _show(
             '老师发布了互动：${latest.title}',
             'Activity published: ${latest.title}',
+            tab: 0,
+            activityId: latest.id,
+            dedupeKey: 'activity:${latest.id}',
           );
         }
       case ClassroomNotificationKind.activityUpdated:
@@ -366,15 +485,64 @@ class _RealtimeRoomEventOverlayState extends State<RealtimeRoomEventOverlay> {
             .where((a) => a.id == notice.itemId)
             .firstOrNull;
         if (item != null) {
-          _show('互动已结束：${item.title}', 'Activity closed: ${item.title}');
+          _show(
+            '互动已结束：${item.title}',
+            'Activity closed: ${item.title}',
+            tab: 0,
+            activityId: item.id,
+          );
         }
       case ClassroomNotificationKind.timerChanged:
         final timer = tools?.timer;
+        final previous = _previousTimer;
+        _previousTimer = timer;
+        _expiredTimerNotified = timer?.remaining() == Duration.zero
+            ? timer?.endsAt
+            : null;
         _show(
-          timer == null ? '课堂倒计时已停止' : '课堂倒计时已开始：${timer.title}',
+          timer == null
+              ? '课堂倒计时已停止'
+              : previous == null
+              ? '课堂倒计时已开始：${timer.title}'
+              : '课堂倒计时已更新：${timer.title}',
           timer == null
               ? 'Classroom timer stopped'
-              : 'Timer started: ${timer.title}',
+              : previous == null
+              ? 'Timer started: ${timer.title}'
+              : 'Timer updated: ${timer.title}',
+          tab: 0,
+          dedupeKey: 'timer:${notice.revision}',
+        );
+      case ClassroomNotificationKind.notePublished:
+      case ClassroomNotificationKind.noteUpdated:
+        final note = _classroom?.state?.notes
+            ?.where((n) => n.id == notice.itemId && n.isPublic)
+            .firstOrNull;
+        if (note != null) {
+          final labelZh = note.isMinutes
+              ? '课堂纪要'
+              : note.kind == ClassroomNoteKind.chapter
+              ? '课堂章节'
+              : '课堂笔记';
+          final labelEn = note.isMinutes
+              ? 'Lesson minutes'
+              : note.kind == ClassroomNoteKind.chapter
+              ? 'Lesson chapter'
+              : 'Lesson note';
+          final updated = notice.kind == ClassroomNotificationKind.noteUpdated;
+          _show(
+            updated ? '$labelZh 已更新' : '老师发布了$labelZh',
+            updated ? '$labelEn updated' : '$labelEn published',
+            tab: 1,
+            dedupeKey: 'note:${notice.itemId}:${notice.revision}',
+          );
+        }
+      case ClassroomNotificationKind.noteRemoved:
+        _show(
+          '公开课堂记录已撤回',
+          'A shared classroom record was withdrawn',
+          tab: 1,
+          dedupeKey: 'note-removed:${notice.itemId}:${notice.revision}',
         );
       case ClassroomNotificationKind.handRaised:
       case ClassroomNotificationKind.speakGranted:
@@ -388,12 +556,16 @@ class _RealtimeRoomEventOverlayState extends State<RealtimeRoomEventOverlay> {
   @override
   Widget build(BuildContext context) {
     final zh = RealtimeStrings.of(context).isZh;
-    final timer = _classroom?.state?.tools?.timer;
-    final remaining = timer?.remaining();
-    if (timer == null && _visible.isEmpty && _persistentZh == null) {
+    final classroom = _classroom;
+    final current = classroom?.state?.tools?.timer;
+    final timer = current != null && current.remaining() > Duration.zero
+        ? current
+        : null;
+    if (classroom == null && _visible.isEmpty && _persistentZh == null) {
       return const SizedBox.shrink();
     }
     return IgnorePointer(
+      ignoring: classroom == null,
       child: LayoutBuilder(
         builder: (context, constraints) => Align(
           alignment: Alignment.topCenter,
@@ -407,16 +579,32 @@ class _RealtimeRoomEventOverlayState extends State<RealtimeRoomEventOverlay> {
             ),
             child: SingleChildScrollView(
               physics: const NeverScrollableScrollPhysics(),
+              hitTestBehavior: HitTestBehavior.deferToChild,
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
+                  if (classroom != null)
+                    ActionChip(
+                      key: const ValueKey('classroom-event-center'),
+                      avatar: const Icon(
+                        Icons.notifications_outlined,
+                        size: 17,
+                      ),
+                      label: Text(
+                        (zh ? '课堂消息' : 'Classroom messages') +
+                            (_unread > 0 ? ' ($_unread)' : ''),
+                      ),
+                      onPressed: () => unawaited(_openCenter()),
+                    ),
                   if (_persistentZh != null)
-                    Semantics(
-                      liveRegion: true,
-                      child: Card(
-                        child: Padding(
-                          padding: const EdgeInsets.all(10),
-                          child: Text(zh ? _persistentZh! : _persistentEn!),
+                    IgnorePointer(
+                      child: Semantics(
+                        liveRegion: true,
+                        child: Card(
+                          child: Padding(
+                            padding: const EdgeInsets.all(10),
+                            child: Text(zh ? _persistentZh! : _persistentEn!),
+                          ),
                         ),
                       ),
                     ),
@@ -429,52 +617,129 @@ class _RealtimeRoomEventOverlayState extends State<RealtimeRoomEventOverlay> {
                           horizontal: 14,
                           vertical: 9,
                         ),
-                        child: Row(
+                        child: Column(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            const Icon(Icons.timer_outlined, size: 19),
-                            const SizedBox(width: 8),
-                            Flexible(
-                              child: Text(
-                                timer.title,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(Icons.timer_outlined, size: 19),
+                                const SizedBox(width: 8),
+                                Flexible(
+                                  child: Text(
+                                    timer.title,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                                const SizedBox(width: 10),
+                                Text(
+                                  _formatRemaining(timer.remaining()),
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.bold,
+                                    fontFeatures: [
+                                      FontFeature.tabularFigures(),
+                                    ],
+                                  ),
+                                ),
+                              ],
                             ),
-                            const SizedBox(width: 10),
-                            Text(
-                              remaining == Duration.zero
-                                  ? (zh ? '已结束' : 'Finished')
-                                  : '${remaining!.inMinutes.toString().padLeft(2, '0')}:${(remaining.inSeconds % 60).toString().padLeft(2, '0')}',
-                              style: const TextStyle(
-                                fontWeight: FontWeight.bold,
-                                fontFeatures: [FontFeature.tabularFigures()],
+                            if (classroom?.state?.isTeacher == true)
+                              Wrap(
+                                spacing: 8,
+                                alignment: WrapAlignment.end,
+                                children: [
+                                  TextButton.icon(
+                                    key: const ValueKey(
+                                      'classroom-overlay-extend-timer',
+                                    ),
+                                    onPressed: _timerBusy
+                                        ? null
+                                        : () => unawaited(
+                                            _runTimer(
+                                              () => classroom!.extendTimer(
+                                                const Duration(minutes: 1),
+                                              ),
+                                            ),
+                                          ),
+                                    icon: const Icon(Icons.more_time, size: 17),
+                                    label: Text(zh ? '+1 分钟' : '+1 minute'),
+                                  ),
+                                  TextButton.icon(
+                                    key: const ValueKey(
+                                      'classroom-overlay-stop-timer',
+                                    ),
+                                    onPressed: _timerBusy
+                                        ? null
+                                        : () => unawaited(
+                                            _runTimer(classroom!.stopTimer),
+                                          ),
+                                    style: TextButton.styleFrom(
+                                      foregroundColor: Theme.of(
+                                        context,
+                                      ).colorScheme.error,
+                                    ),
+                                    icon: const Icon(
+                                      Icons.stop_circle_outlined,
+                                      size: 17,
+                                    ),
+                                    label: Text(zh ? '停止计时' : 'Stop timer'),
+                                  ),
+                                ],
                               ),
-                            ),
                           ],
                         ),
                       ),
                     ),
                   for (final toast in _visible)
-                    Card(
-                      key: ObjectKey(toast),
-                      color: Theme.of(context).colorScheme.inverseSurface,
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 14,
-                          vertical: 10,
-                        ),
-                        child: Semantics(
-                          liveRegion: true,
-                          child: Text(
-                            zh ? toast.zh : toast.en,
-                            maxLines: 3,
-                            overflow: TextOverflow.ellipsis,
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              color: Theme.of(
-                                context,
-                              ).colorScheme.onInverseSurface,
+                    IgnorePointer(
+                      ignoring: toast.tab == null,
+                      child: Card(
+                        key: ObjectKey(toast),
+                        color: Theme.of(context).colorScheme.inverseSurface,
+                        child: InkWell(
+                          onTap: toast.tab == null
+                              ? null
+                              : () => unawaited(
+                                  _openCenter(
+                                    tab: toast.tab!,
+                                    activityId: toast.activityId,
+                                  ),
+                                ),
+                          borderRadius: BorderRadius.circular(12),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 10,
+                            ),
+                            child: Semantics(
+                              liveRegion: true,
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Flexible(
+                                    child: Text(
+                                      zh ? toast.zh : toast.en,
+                                      maxLines: 3,
+                                      overflow: TextOverflow.ellipsis,
+                                      textAlign: TextAlign.center,
+                                      style: TextStyle(
+                                        color: Theme.of(
+                                          context,
+                                        ).colorScheme.onInverseSurface,
+                                      ),
+                                    ),
+                                  ),
+                                  if (toast.tab != null)
+                                    Icon(
+                                      Icons.chevron_right,
+                                      size: 17,
+                                      color: Theme.of(
+                                        context,
+                                      ).colorScheme.onInverseSurface,
+                                    ),
+                                ],
+                              ),
                             ),
                           ),
                         ),
@@ -483,6 +748,169 @@ class _RealtimeRoomEventOverlayState extends State<RealtimeRoomEventOverlay> {
                 ],
               ),
             ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  String _formatRemaining(Duration remaining) {
+    final seconds = (remaining.inMilliseconds + 999) ~/ 1000;
+    return '${(seconds ~/ 60).toString().padLeft(2, '0')}:${(seconds % 60).toString().padLeft(2, '0')}';
+  }
+}
+
+/// Authoritative tools remain accessible after the transient overlay expires,
+/// including for late joiners. Recent informational events are session-local.
+class _ClassroomEventCenter extends StatelessWidget {
+  const _ClassroomEventCenter({
+    required this.classroom,
+    required this.history,
+    required this.initialTab,
+    this.activityId,
+  });
+  final ClassroomSession classroom;
+  final ValueListenable<List<_RoomToast>> history;
+  final int initialTab;
+  final String? activityId;
+
+  @override
+  Widget build(BuildContext context) {
+    final zh = RealtimeStrings.of(context).isZh;
+    return Dialog(
+      child: SizedBox(
+        width: 540,
+        height: MediaQuery.sizeOf(context).height * .72,
+        child: DefaultTabController(
+          length: 3,
+          initialIndex: initialTab,
+          child: Column(
+            children: [
+              ListTile(
+                title: Text(zh ? '课堂消息中心' : 'Classroom messages'),
+                trailing: IconButton(
+                  icon: const Icon(Icons.close),
+                  onPressed: () => Navigator.pop(context),
+                ),
+              ),
+              TabBar(
+                tabs: [
+                  Tab(text: zh ? '课堂工具' : 'Tools'),
+                  Tab(text: zh ? '公开记录' : 'Shared notes'),
+                  Tab(text: zh ? '近期事件' : 'Recent events'),
+                ],
+              ),
+              Expanded(
+                child: TabBarView(
+                  children: [
+                    Column(
+                      children: [
+                        if (activityId != null)
+                          Flexible(
+                            child: StreamBuilder<ClassroomState>(
+                              stream: classroom.states,
+                              initialData: classroom.state,
+                              builder: (context, snapshot) {
+                                final state = snapshot.data;
+                                final activity = state?.tools?.activities
+                                    .where((a) => a.id == activityId)
+                                    .firstOrNull;
+                                if (state == null || activity == null)
+                                  return const SizedBox.shrink();
+                                return SingleChildScrollView(
+                                  padding: const EdgeInsets.all(12),
+                                  child: ClassroomActivityCard(
+                                    activity: activity,
+                                    state: state,
+                                    classroom: classroom,
+                                  ),
+                                );
+                              },
+                            ),
+                          ),
+                        Expanded(
+                          child: ClassroomToolsPanel(classroom: classroom),
+                        ),
+                      ],
+                    ),
+                    StreamBuilder<ClassroomState>(
+                      stream: classroom.states,
+                      initialData: classroom.state,
+                      builder: (context, snapshot) {
+                        final notes =
+                            (snapshot.data?.notes ?? <ClassroomNote>[])
+                                .where((note) => note.isPublic)
+                                .toList()
+                                .reversed
+                                .toList();
+                        if (notes.isEmpty)
+                          return Center(
+                            child: Text(zh ? '暂无公开记录' : 'No shared notes yet'),
+                          );
+                        return ListView.builder(
+                          padding: const EdgeInsets.all(12),
+                          itemCount: notes.length,
+                          itemBuilder: (context, i) {
+                            final note = notes[i];
+                            return Card(
+                              child: Padding(
+                                padding: const EdgeInsets.all(12),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      note.isMinutes
+                                          ? (zh ? '课堂纪要' : 'Lesson minutes')
+                                          : note.kind ==
+                                                ClassroomNoteKind.chapter
+                                          ? (zh ? '章节' : 'Chapter')
+                                          : (zh ? '笔记' : 'Note'),
+                                      style: Theme.of(
+                                        context,
+                                      ).textTheme.titleSmall,
+                                    ),
+                                    const SizedBox(height: 8),
+                                    SelectableText(note.text),
+                                  ],
+                                ),
+                              ),
+                            );
+                          },
+                        );
+                      },
+                    ),
+                    ValueListenableBuilder<List<_RoomToast>>(
+                      valueListenable: history,
+                      builder: (context, entries, _) {
+                        if (entries.isEmpty)
+                          return Center(
+                            child: Text(zh ? '暂无近期事件' : 'No recent events'),
+                          );
+                        return ListView.separated(
+                          padding: const EdgeInsets.all(12),
+                          itemCount: entries.length,
+                          separatorBuilder: (_, _) => const Divider(height: 1),
+                          itemBuilder: (context, i) {
+                            final item = entries[entries.length - 1 - i];
+                            return ListTile(
+                              title: Text(zh ? item.zh : item.en),
+                              trailing: item.tab == null
+                                  ? null
+                                  : const Icon(Icons.chevron_right),
+                              onTap: item.tab == null
+                                  ? null
+                                  : () => DefaultTabController.of(
+                                      context,
+                                    ).animateTo(item.tab!),
+                            );
+                          },
+                        );
+                      },
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ),
         ),
       ),

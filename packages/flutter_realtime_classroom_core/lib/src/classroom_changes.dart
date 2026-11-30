@@ -1,4 +1,5 @@
 import 'classroom_notification.dart';
+import 'classroom_note.dart';
 import 'classroom_notification_kind.dart';
 import 'classroom_question_status.dart';
 import 'classroom_state.dart';
@@ -102,6 +103,36 @@ void deriveClassroomChanges(
     }
   }
   if (old != null && next.revision > old.revision) {
+    final before = <String, ClassroomNote>{
+      for (final note in old.notes ?? <ClassroomNote>[])
+        if (note.isPublic) note.id: note,
+    };
+    final after = <String, ClassroomNote>{
+      for (final note in next.notes ?? <ClassroomNote>[])
+        if (note.isPublic) note.id: note,
+    };
+    for (final note in after.values) {
+      final previous = before[note.id];
+      final kind = previous == null
+          ? ClassroomNotificationKind.notePublished
+          : previous.text != note.text
+          ? ClassroomNotificationKind.noteUpdated
+          : null;
+      if (kind != null) {
+        onNotification(
+          ClassroomNotification(kind, next.revision, itemId: note.id),
+        );
+      }
+    }
+    for (final id in before.keys.where((id) => !after.containsKey(id))) {
+      onNotification(
+        ClassroomNotification(
+          ClassroomNotificationKind.noteRemoved,
+          next.revision,
+          itemId: id,
+        ),
+      );
+    }
     final priorFeedbackIds = old.feedback.map((item) => item.id).toSet();
     final addedFeedback = next.feedback
         .where((item) => !priorFeedbackIds.contains(item.id))

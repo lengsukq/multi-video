@@ -13,6 +13,8 @@ class ClassroomNote {
     required this.authorUserId,
     required this.createdAt,
     required this.elapsedSeconds,
+    this.isPublic = false,
+    this.isMinutes = false,
   });
 
   final String id;
@@ -21,6 +23,8 @@ class ClassroomNote {
   final String authorUserId;
   final DateTime createdAt;
   final int elapsedSeconds;
+  final bool isPublic;
+  final bool isMinutes;
 
   factory ClassroomNote.fromJson(Map<String, dynamic> json) =>
       JsonReader(json).decode(() {
@@ -36,6 +40,8 @@ class ClassroomNote {
             JsonReader(json).required<String>('createdAt'),
           ).toUtc(),
           elapsedSeconds: JsonReader(json).required<int>('elapsedSeconds'),
+          isPublic: JsonReader(json).optional<bool>('isPublic') ?? false,
+          isMinutes: JsonReader(json).optional<bool>('isMinutes') ?? false,
         );
       });
 }

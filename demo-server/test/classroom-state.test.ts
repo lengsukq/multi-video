@@ -55,7 +55,7 @@ test('teacher notes and chapter markers are authorized, timecoded and idempotent
   };
   const teacher = room.attendees[0]!;
   const student = room.attendees[1]!;
-  assert.equal(directory.snapshot(room, false, 'student').notes, undefined);
+  assert.deepEqual(directory.snapshot(room, false, 'student').notes, []);
   assert.throws(() => directory.act(room, student, false, {
     action: 'note.add', text: 'student intrusion',
   }), /Teacher permission required/);
@@ -65,6 +65,7 @@ test('teacher notes and chapter markers are authorized, timecoded and idempotent
   });
   assert.equal(s.notes!.length, 1);
   assert.equal(s.notes![0]?.kind, 'chapter');
+  assert.deepEqual(directory.snapshot(room, false, 'student').notes, []);
   assert.ok(s.notes![0]!.elapsedSeconds >= 74);
   assert.ok(s.notes![0]!.elapsedSeconds <= 78);
   assert.equal(s.notesPersistence, 'session');
@@ -95,6 +96,28 @@ test('teacher notes and chapter markers are authorized, timecoded and idempotent
     action: 'note.delete', noteId: id,
   });
   assert.deepEqual(s.notes, []);
+});
+
+test('public notes, chapters and minutes sync read-only; private notes never leak', () => {
+  const directory = new ClassroomStateDirectory();
+  const room: RoomEntry = { ...entry, attendees: entry.attendees.map(a => ({...a})) };
+  const [teacher, student] = room.attendees;
+  const act = (raw: Record<string, unknown>) => directory.act(room, teacher!, true, raw);
+  act({ action: 'note.add', text: 'Private teaching reminder' });
+  act({ action: 'note.add', text: 'Chapter one', kind: 'chapter', isPublic: 'true' });
+  act({ action: 'note.add', text: 'Shared minutes', isPublic: true, isMinutes: true });
+  let view = directory.snapshot(room, false, 'student');
+  assert.deepEqual(view.notes!.map(n => n.text), ['Chapter one', 'Shared minutes']);
+  assert.equal(view.notes![1]?.isMinutes, true);
+  const id = view.notes![0]!.id;
+  assert.throws(() => directory.act(room, student!, false, { action: 'note.update', noteId: id, text: 'Intrusion' }), /Teacher permission required/);
+  assert.throws(() => act({ action: 'note.add', text: 'Private minutes', isMinutes: true }), /public note/);
+  act({ action: 'note.update', noteId: id, text: 'Updated chapter', isPublic: 'true' });
+  view = directory.snapshot(room, false, 'student');
+  assert.equal(view.notes![0]?.text, 'Updated chapter');
+  act({ action: 'note.update', noteId: id, text: 'Updated chapter', isPublic: 'false' });
+  assert.deepEqual(directory.snapshot(room, false, 'student').notes!.map(n => n.text), ['Shared minutes']);
+  assert.equal(directory.snapshot(room, true, 'teacher').notes!.length, 3);
 });
 
 test('raised hands form a stable first-requested FIFO queue', () => {

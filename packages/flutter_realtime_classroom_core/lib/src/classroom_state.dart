@@ -41,7 +41,7 @@ class ClassroomState {
   final List<ClassroomAttendance> attendance;
 
   /// Null indicates an old backend without lesson-notes support.
-  /// For security, only teacher snapshots contain this collection.
+  /// Teachers receive all notes; student snapshots contain only public notes.
   final List<ClassroomNote>? notes;
 
   /// "file" persists until room closure; "session" is volatile.

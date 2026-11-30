@@ -10,5 +10,8 @@ enum ClassroomNotificationKind {
   homeworkPublished,
   materialShared,
   timerChanged,
+  notePublished,
+  noteUpdated,
+  noteRemoved,
   feedbackReceived,
 }

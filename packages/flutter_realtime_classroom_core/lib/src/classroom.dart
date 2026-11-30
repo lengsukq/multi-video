@@ -223,16 +223,35 @@ class ClassroomSession {
     await _act(command);
   }
 
-  Future<void> addNote(String text, {bool chapter = false}) => _noteAction(
+  Future<void> addNote(
+    String text, {
+    bool chapter = false,
+    bool isPublic = false,
+  }) => _noteAction(
     ClassroomCommand(ClassroomAction.noteAdd, {
       'text': text,
       'kind': chapter ? 'chapter' : 'note',
+      if (isPublic) 'isPublic': 'true',
     }),
   );
 
-  Future<void> updateNote(String id, String text) => _noteAction(
-    ClassroomCommand(ClassroomAction.noteUpdate, {'noteId': id, 'text': text}),
+  Future<void> publishMinutes(String text) => _noteAction(
+    ClassroomCommand(ClassroomAction.noteAdd, {
+      'text': text,
+      'kind': 'note',
+      'isPublic': 'true',
+      'isMinutes': 'true',
+    }),
   );
+
+  Future<void> updateNote(String id, String text, {bool? isPublic}) =>
+      _noteAction(
+        ClassroomCommand(ClassroomAction.noteUpdate, {
+          'noteId': id,
+          'text': text,
+          if (isPublic != null) 'isPublic': isPublic.toString(),
+        }),
+      );
 
   Future<void> deleteNote(String id) =>
       _noteAction(ClassroomCommand(ClassroomAction.noteDelete, {'noteId': id}));
@@ -297,6 +316,10 @@ class ClassroomSession {
     'seconds': duration.inSeconds,
   });
   Future<void> stopTimer() => toolAction(ClassroomToolAction.timerStop, {});
+  Future<void> extendTimer(Duration duration) => toolAction(
+    ClassroomToolAction.timerExtend,
+    {'seconds': duration.inSeconds},
+  );
   Future<void> publishActivity({
     required ClassroomActivityKind kind,
     required String title,

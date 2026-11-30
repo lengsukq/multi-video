@@ -66,6 +66,84 @@ void main() {
     await session.dispose();
   });
 
+  testWidgets(
+    'a published note opens the shared history and stays accessible after its toast',
+    (tester) async {
+      final repo = _TestRepository()..role = ClassroomRole.student;
+      final session = ClassroomSession(
+        repo,
+        pollInterval: const Duration(hours: 1),
+      );
+      await session.start();
+      await tester.pumpWidget(_app(session));
+      repo.notes.add(
+        ClassroomNote(
+          id: 'public-note',
+          text: 'Review quadratic equations',
+          kind: ClassroomNoteKind.note,
+          authorUserId: 'teacher',
+          createdAt: DateTime.utc(2026),
+          elapsedSeconds: 100,
+          isPublic: true,
+        ),
+      );
+      repo.revision++;
+      await session.refresh();
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Lesson note published'));
+      await tester.pumpAndSettle();
+      expect(find.text('Review quadratic equations'), findsOneWidget);
+      await tester.tap(find.byIcon(Icons.close).first);
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(seconds: 12));
+      expect(find.text('Lesson note published'), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('classroom-event-center')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Shared notes'));
+      await tester.pumpAndSettle();
+      expect(find.text('Review quadratic equations'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await session.dispose();
+    },
+  );
+
+  testWidgets(
+    'student timer is read-only and expired timers do not cover the stage',
+    (tester) async {
+      final repo = _TestRepository()
+        ..role = ClassroomRole.student
+        ..timer = ClassroomTimer(
+          title: 'Exercise',
+          endsAt: DateTime.now().add(const Duration(minutes: 1)),
+        );
+      final session = ClassroomSession(
+        repo,
+        pollInterval: const Duration(hours: 1),
+      );
+      await session.start();
+      await tester.pumpWidget(_app(session));
+      expect(
+        find.byKey(const ValueKey('classroom-overlay-stop-timer')),
+        findsNothing,
+      );
+      expect(
+        find.byKey(const ValueKey('classroom-overlay-extend-timer')),
+        findsNothing,
+      );
+      expect(find.byKey(const Key('classroom-shared-timer')), findsOneWidget);
+      repo.timer = ClassroomTimer(
+        title: 'Exercise',
+        endsAt: DateTime.now().subtract(const Duration(seconds: 1)),
+      );
+      repo.revision++;
+      await session.refresh();
+      await tester.pump();
+      expect(find.byKey(const Key('classroom-shared-timer')), findsNothing);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await session.dispose();
+    },
+  );
+
   testWidgets('student gets a microphone reminder after speaking grant', (
     tester,
   ) async {
@@ -138,7 +216,15 @@ void main() {
       expect(find.text('Break'), findsOneWidget);
       expect(find.text('Timer started: Break'), findsOneWidget);
 
-      await session.stopTimer();
+      final initialEnd = repo.timer!.endsAt;
+      await tester.tap(
+        find.byKey(const ValueKey('classroom-overlay-extend-timer')),
+      );
+      await tester.pumpAndSettle();
+      expect(repo.timer!.endsAt, initialEnd.add(const Duration(minutes: 1)));
+      await tester.tap(
+        find.byKey(const ValueKey('classroom-overlay-stop-timer')),
+      );
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('classroom-shared-timer')), findsNothing);
       expect(find.text('Classroom timer stopped'), findsOneWidget);
@@ -187,6 +273,7 @@ class _TestRepository implements ClassroomRepository {
   final List<ClassroomHomework> homework = [];
   final List<ClassroomNotice> notices = [];
   final List<ClassroomActivity> activities = [];
+  final List<ClassroomNote> notes = [];
 
   ClassroomState _snapshot() => ClassroomState(
     roomCode: 'test-room',
@@ -205,6 +292,7 @@ class _TestRepository implements ClassroomRepository {
     ],
     questions: const [],
     stats: const ClassroomStats(),
+    notes: notes,
     tools: ClassroomToolsState(
       notices: notices,
       homework: homework,
@@ -239,6 +327,14 @@ class _TestRepository implements ClassroomRepository {
       );
     }
     if (command.tool == ClassroomToolAction.timerStop.wireName) timer = null;
+    if (command.tool == ClassroomToolAction.timerExtend.wireName) {
+      timer = ClassroomTimer(
+        title: timer!.title,
+        endsAt: timer!.endsAt.add(
+          Duration(seconds: command.payload['seconds']! as int),
+        ),
+      );
+    }
     return _snapshot();
   }
 

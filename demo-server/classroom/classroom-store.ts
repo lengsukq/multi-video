@@ -35,6 +35,7 @@ export interface ClassroomStoredState {
   notes?: Array<{
     id: string; text: string; kind: 'note' | 'chapter';
     authorUserId: string; createdAt: string; elapsedSeconds: number;
+    isPublic?: boolean; isMinutes?: boolean;
   }>;
 }
 

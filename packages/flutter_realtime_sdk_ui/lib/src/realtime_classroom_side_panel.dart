@@ -76,8 +76,8 @@ class _RealtimeClassroomSidePanelState
       builder: (context, _) {
         final classroom = controller.classroomState;
         final notesAvailable =
-            classroom?.isTeacher == true &&
-            (widget.notesPanel != null || classroom?.notes != null);
+            classroom?.notes != null ||
+            (classroom?.isTeacher == true && widget.notesPanel != null);
         final hasChat = controller.room.chat != null;
         final pending = classroom?.stats.pendingQuestions ?? 0;
         final online = classroom?.stats.onlineCount ?? 0;
@@ -125,7 +125,8 @@ class _RealtimeClassroomSidePanelState
             ),
           if (widget.recordingPanel != null) widget.recordingPanel!,
           if (notesAvailable)
-            widget.notesPanel ?? const RealtimeClassroomNotesPanel(),
+            (classroom?.isTeacher == true ? widget.notesPanel : null) ??
+                const RealtimeClassroomNotesPanel(),
         ];
         return ColoredBox(
           color: style.surface,
