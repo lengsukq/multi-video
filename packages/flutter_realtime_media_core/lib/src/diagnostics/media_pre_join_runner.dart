@@ -251,6 +251,7 @@ class MediaPreJoinRunner {
     }
     final probe = factory as MediaPreJoinProbe;
     try {
+      await registry.prepareProvider(providerId);
       final result = await probe.runPreJoinProbe(
         MediaPreJoinProbeRequest(
           providerId: providerId,

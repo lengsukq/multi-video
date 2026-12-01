@@ -171,6 +171,7 @@ class ChatClient {
     ChatCredentialProvider? credentialProvider,
   }) async {
     final factory = registry.require(joinInfo.providerId);
+    await registry.prepareProvider(factory.providerId);
     if (factory case final ChatSessionPreparer preparer) {
       await preparer.prepareSession(joinInfo);
     }

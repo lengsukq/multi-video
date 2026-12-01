@@ -1,7 +1,24 @@
 import 'package:flutter_realtime_sdk/flutter_realtime_sdk.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_realtime_sdk_ui/flutter_realtime_sdk_ui.dart';
 import 'package:flutter_realtime_video_effects/flutter_realtime_video_effects.dart';
 import 'demo_provider_catalog.dart';
+
+const _nativeActivation = MethodChannel(
+  'flutter_realtime/demo_provider_activation',
+);
+final _activatedProviders = <String, Future<void>>{};
+
+Future<void> _activateIosProvider(String providerId) {
+  return _activatedProviders.putIfAbsent(providerId, () async {
+    try {
+      await _nativeActivation.invokeMethod<void>('activate', providerId);
+    } catch (_) {
+      _activatedProviders.remove(providerId);
+      rethrow;
+    }
+  });
+}
 
 /// The selected RTC provider still handles media when the room is joined.
 /// Before that point, use the registered LiveKit/WebRTC device adapter as a
@@ -35,6 +52,10 @@ Realtime createDemoRealtime(
   backendUrl: backendUrl,
   preventScreenCapture: preventScreenCapture,
   services: RealtimeRoomServices(
+    providerInitializer:
+        resolveRealtimeRuntimePlatform() == RealtimeRuntimePlatform.ios
+        ? _activateIosProvider
+        : null,
     videoEffectsFactory: DefaultRealtimeVideoEffects.new,
     localPreviewFallbackFactory:
         resolveRealtimeRuntimePlatform() == RealtimeRuntimePlatform.windows

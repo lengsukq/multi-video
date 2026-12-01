@@ -65,6 +65,38 @@ void main() {
     },
   );
   group('MediaClient.runPreJoinCheck', () {
+    test(
+      'catalog and health are passive; only selected probe is activated',
+      () async {
+        final activated = <String>[];
+        final registry = MediaRegistry([_ProbeFactory(), _OtherProbeFactory()])
+          ..providerInitializer = (id) async {
+            activated.add(id);
+          };
+        final backend = MediaClient(
+          backendUrl: 'https://example.test',
+          registry: registry,
+          transport: FakeTransport((request) {
+            if (request.uri.path == '/health') {
+              return jsonResponse({
+                'contractVersion': 1,
+                'activeProvider': 'fake',
+              });
+            }
+            throw StateError('Unexpected request');
+          }),
+          permissionProbe: const _PermissionProbe(),
+        );
+        addTearDown(backend.dispose);
+        expect(registry.providerIds, containsAll(['fake', 'other']));
+        await MediaDoctor.check(backend: backend.backend!, registry: registry);
+        expect(activated, isEmpty);
+        final result = await backend.runPreJoinCheck(providerId: 'other');
+        expect(result.providerId, 'other');
+        expect(activated, ['other']);
+      },
+    );
+
     test('returns ready when required checks pass', () async {
       final factory = _ProbeFactory();
       final client = _client(
@@ -415,6 +447,11 @@ void main() {
       },
     );
   });
+}
+
+class _OtherProbeFactory extends _ProbeFactory {
+  @override
+  String get providerId => 'other';
 }
 
 class _ThrowingProbeFactory extends FakeMediaSessionFactory

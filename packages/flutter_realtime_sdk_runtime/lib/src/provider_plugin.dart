@@ -46,8 +46,10 @@ class RealtimeProviderPlugin {
 
 /// Validated plugin set used to build the underlying media/chat registries.
 class RealtimePluginRegistry {
-  RealtimePluginRegistry(Iterable<RealtimeProviderPlugin> plugins)
-    : _plugins = _validate(plugins) {
+  RealtimePluginRegistry(
+    Iterable<RealtimeProviderPlugin> plugins, {
+    Future<void> Function(String providerId)? providerInitializer,
+  }) : _plugins = _validate(plugins) {
     final mediaAdapters = <RealtimeMediaAdapter>[];
     final chatFactories = <ChatSessionFactory>[];
     for (final plugin in _plugins.values) {
@@ -58,6 +60,8 @@ class RealtimePluginRegistry {
     }
     media = RealtimeMediaAdapters(mediaAdapters);
     chat = ChatRegistry(chatFactories);
+    media.registry.providerInitializer = providerInitializer;
+    chat.providerInitializer = providerInitializer;
   }
 
   final Map<String, RealtimeProviderPlugin> _plugins;

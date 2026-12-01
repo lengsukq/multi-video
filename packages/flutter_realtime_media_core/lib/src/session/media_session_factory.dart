@@ -52,6 +52,13 @@ class MediaRegistry {
 
   final Map<String, MediaSessionFactory> _factories = {};
 
+  /// Optional host hook for lazy native registration of the selected adapter.
+  Future<void> Function(String providerId)? providerInitializer;
+
+  Future<void> prepareProvider(String providerId) async {
+    await providerInitializer?.call(providerId);
+  }
+
   /// Registered provider ids in registration order.
   Iterable<String> get providerIds => _factories.keys;
 

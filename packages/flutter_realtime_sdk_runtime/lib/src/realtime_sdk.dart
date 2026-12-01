@@ -46,6 +46,7 @@ class RealtimeSdk {
            webAssetsLoader: webAssetsLoader ?? ensureRealtimeProviderWebAssets,
            chatAssetsLoader: chatAssetsLoader,
          ),
+         providerInitializer: services.providerInitializer,
        ),
        featurePlugins = List.unmodifiable(featurePlugins);
 
@@ -117,6 +118,7 @@ class RealtimeSdk {
     if (cached != null) return cached;
     try {
       final result = await (_effectsPending[key] ??= (() async {
+        await services.providerInitializer?.call('preview');
         if (!await _videoEffects.isSupported()) {
           return const MediaBackgroundCapabilities.none();
         }
@@ -219,6 +221,7 @@ class RealtimeSdk {
   }) async {
     final factory = plugins.media.lookup(providerId)?.sessionFactory;
     if (factory is MediaLocalPreviewFactory) {
+      await plugins.media.registry.prepareProvider(providerId);
       return (factory as MediaLocalPreviewFactory).createLocalPreview(
         role: role,
       );

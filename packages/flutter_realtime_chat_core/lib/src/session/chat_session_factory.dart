@@ -27,6 +27,13 @@ class ChatRegistry {
 
   final Map<String, ChatSessionFactory> _factories = {};
 
+  /// Optional host hook for lazy native registration of the selected adapter.
+  Future<void> Function(String providerId)? providerInitializer;
+
+  Future<void> prepareProvider(String providerId) async {
+    await providerInitializer?.call(providerId);
+  }
+
   Iterable<String> get providerIds => _factories.keys;
 
   void register(ChatSessionFactory factory) {

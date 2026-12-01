@@ -31,7 +31,12 @@ class RealtimeRoomServices {
     this.videoEffectsFactory,
     this.localPreviewFallbackFactory,
     this.screenCaptureProtection,
+    this.providerInitializer,
   });
+
+  /// Optional host-owned activation of the selected native plugin group.
+  /// The reserved group "preview" enables the provider-neutral camera preview.
+  final Future<void> Function(String providerId)? providerInitializer;
   final RealtimeMediaClientFactory? mediaClientFactory;
   final RealtimeChatClientFactory? chatClientFactory;
   final RealtimeStandaloneChatProvisionerFactory?

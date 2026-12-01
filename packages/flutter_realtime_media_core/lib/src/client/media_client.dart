@@ -100,6 +100,7 @@ class MediaClient {
         providerId: joinInfo.providerId,
       );
     }
+    await registry.prepareProvider(factory.providerId);
     if (factory case final MediaSessionPreparer preparer) {
       await preparer.prepareSession(joinInfo);
     }
@@ -407,6 +408,7 @@ class MediaClient {
         ?.toString()
         .trim();
 
+    await registry.prepareProvider(factory.providerId);
     if (factory case final MediaSessionPreparer preparer) {
       await preparer.prepareSession(joinInfo);
     }
