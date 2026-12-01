@@ -819,7 +819,7 @@ static void FlutterWebRTCApplyFieldTrials(void) {
     NSDictionary* argsMap = call.arguments;
     NSString* streamId = argsMap[@"streamId"];
     RTCMediaStream* stream = self.localStreams[streamId];
-    BOOL shouldCallResult = YES;
+    dispatch_group_t stops = dispatch_group_create();
     if (stream) {
       for (RTCVideoTrack* track in stream.videoTracks) {
         [_localTracks removeObjectForKey:track.trackId];
@@ -830,13 +830,12 @@ static void FlutterWebRTCApplyFieldTrials(void) {
         }
         CapturerStopHandler stopHandler = self.videoCapturerStopHandlers[videoTrack.trackId];
         if (stopHandler) {
-          shouldCallResult = NO;
+          [self.videoCapturerStopHandlers removeObjectForKey:videoTrack.trackId];
+          dispatch_group_enter(stops);
           stopHandler(^{
             NSLog(@"video capturer stopped, trackID = %@", videoTrack.trackId);
-            self.videoCapturer = nil;
-            result(nil);
+            dispatch_group_leave(stops);
           });
-          [self.videoCapturerStopHandlers removeObjectForKey:videoTrack.trackId];
         }
       }
       for (RTCAudioTrack* track in stream.audioTracks) {
@@ -845,10 +844,9 @@ static void FlutterWebRTCApplyFieldTrials(void) {
       [self.localStreams removeObjectForKey:streamId];
       [self deactiveRtcAudioSession];
     }
-    if (shouldCallResult) {
-      // do not call if will be called in stopCapturer above.
+    dispatch_group_notify(stops, dispatch_get_main_queue(), ^{
       result(nil);
-    }
+    });
   } else if ([@"mediaStreamTrackSetEnable" isEqualToString:call.method]) {
     NSDictionary* argsMap = call.arguments;
     NSString* trackId = argsMap[@"trackId"];
@@ -928,13 +926,6 @@ static void FlutterWebRTCApplyFieldTrials(void) {
       for (RTCVideoTrack* track in stream.videoTracks) {
         if ([trackId isEqualToString:track.trackId]) {
           [stream removeVideoTrack:track];
-          CapturerStopHandler stopHandler = self.videoCapturerStopHandlers[track.trackId];
-          if (stopHandler) {
-            stopHandler(^{
-              NSLog(@"video capturer stopped, trackID = %@", track.trackId);
-            });
-            [self.videoCapturerStopHandlers removeObjectForKey:track.trackId];
-          }
         }
       }
     }
@@ -946,7 +937,18 @@ static void FlutterWebRTCApplyFieldTrials(void) {
     if(renderer != nil) {
       renderer.videoTrack = nil;
     }
-    result(nil);
+    // The Dart stop() future must complete after the native capture stops.
+    // Look up by track ID even if the track was already removed from its stream.
+    CapturerStopHandler stopHandler = self.videoCapturerStopHandlers[trackId];
+    if (stopHandler) {
+      [self.videoCapturerStopHandlers removeObjectForKey:trackId];
+      stopHandler(^{
+        NSLog(@"video capturer stopped, trackID = %@", trackId);
+        dispatch_async(dispatch_get_main_queue(), ^{ result(nil); });
+      });
+    } else {
+      result(nil);
+    }
   } else if ([@"restartIce" isEqualToString:call.method]) {
     NSDictionary* argsMap = call.arguments;
     NSString* peerConnectionId = argsMap[@"peerConnectionId"];

@@ -45,6 +45,10 @@ private final class IOSVideoEffectsSource: NSObject,
   private var enabled = true
   private var processingFailed = false
   private var disposed = false
+  // All startup state is confined to captureQueue. A running session is
+  // not a usable camera until it has actually produced a frame.
+  private var startCompletion: ((Error?) -> Void)?
+  private var captureGeneration = 0
   var onFailure: ((Error) -> Void)?
 
   init(
@@ -75,6 +79,28 @@ private final class IOSVideoEffectsSource: NSObject,
     )
   }
 
+  private func armFirstFrameWatchdog() {
+    captureGeneration += 1
+    let generation = captureGeneration
+    let initialFrames = deliveredFrames
+    captureQueue.asyncAfter(deadline: .now() + 5) { [weak self] in
+      guard let self, !self.disposed,
+            (self.enabled || self.startCompletion != nil),
+            self.captureGeneration == generation,
+            self.deliveredFrames == initialFrames else { return }
+      self.enabled = false
+      if self.session.isRunning { self.session.stopRunning() }
+      self.clearPreviewFrame()
+      let error = VideoEffectsError.noCameraFrames
+      if let completion = self.startCompletion {
+        self.startCompletion = nil
+        DispatchQueue.main.async { completion(error) }
+      } else {
+        self.onFailure?(error)
+      }
+    }
+  }
+
   private func configureVideoOrientation() {
     // Changing front/back inputs may replace the AVCaptureConnection. Keep
     // the frame orientation matching the portrait texture dimensions exposed
@@ -93,10 +119,17 @@ private final class IOSVideoEffectsSource: NSObject,
       captureQueue.async {
         do {
           guard !self.disposed else { throw VideoEffectsError.sourceDisposed }
+          self.startCompletion = completion
           try self.configureCapture()
           self.session.startRunning()
-          DispatchQueue.main.async { completion(nil) }
+          guard self.session.isRunning else {
+            throw VideoEffectsError.captureConfigurationFailed
+          }
+          self.armFirstFrameWatchdog()
         } catch {
+          self.enabled = false
+          if self.session.isRunning { self.session.stopRunning() }
+          self.startCompletion = nil
           DispatchQueue.main.async { completion(error) }
         }
       }
@@ -158,8 +191,22 @@ private final class IOSVideoEffectsSource: NSObject,
       guard !disposed else { throw VideoEffectsError.sourceDisposed }
       if enabled && processingFailed { throw VideoEffectsError.processingFailed }
       self.enabled = enabled
-      if enabled, videoOutput != nil, !session.isRunning { session.startRunning() }
-      if !enabled, session.isRunning { session.stopRunning() }
+      if enabled, videoOutput != nil, !session.isRunning {
+        session.startRunning()
+        guard session.isRunning else {
+          self.enabled = false
+          throw VideoEffectsError.captureConfigurationFailed
+        }
+        armFirstFrameWatchdog()
+      }
+      if !enabled {
+        captureGeneration += 1
+        if session.isRunning { session.stopRunning() }
+        if let completion = startCompletion {
+          startCompletion = nil
+          DispatchQueue.main.async { completion(VideoEffectsError.sourceDisposed) }
+        }
+      }
     }
     if !enabled { clearPreviewFrame() }
   }
@@ -401,6 +448,10 @@ private final class IOSVideoEffectsSource: NSObject,
 
   private func publishFrame(_ buffer: CVPixelBuffer, timestamp: CMTime) {
     deliveredFrames += 1
+    if let completion = startCompletion {
+      startCompletion = nil
+      DispatchQueue.main.async { completion(nil) }
+    }
     if deliveredFrames == 1 || deliveredFrames % 300 == 0 {
       NSLog("[videoEffects/iOS] camera frames=%d size=%dx%d", deliveredFrames,
             CVPixelBufferGetWidth(buffer), CVPixelBufferGetHeight(buffer))
@@ -548,6 +599,11 @@ private final class IOSVideoEffectsSource: NSObject,
     guard !disposed else { return }
     captureQueue.sync {
       disposed = true
+      captureGeneration += 1
+      if let completion = startCompletion {
+        startCompletion = nil
+        DispatchQueue.main.async { completion(VideoEffectsError.sourceDisposed) }
+      }
       replacementImage = nil
       outputPixelBufferPool = nil
       FlutterRealtimeProcessedVideoFrameHub.clear(sourceId)
@@ -577,6 +633,7 @@ private enum VideoEffectsError: LocalizedError {
   case cameraPermissionDenied
   case cameraUnavailable
   case captureConfigurationFailed
+  case noCameraFrames
   case invalidBackgroundImage
   case processingFailed
   case sourceDisposed
@@ -591,6 +648,8 @@ private enum VideoEffectsError: LocalizedError {
       return "No camera is available."
     case .captureConfigurationFailed:
       return "Unable to configure the camera capture session."
+    case .noCameraFrames:
+      return "The camera did not produce any video frames. Capture was stopped to release the device."
     case .invalidBackgroundImage:
       return "The selected background image could not be decoded."
     case .processingFailed:

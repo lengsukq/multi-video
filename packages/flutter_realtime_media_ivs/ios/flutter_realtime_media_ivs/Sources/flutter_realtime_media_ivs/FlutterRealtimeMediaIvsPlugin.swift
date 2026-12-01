@@ -30,7 +30,9 @@ public final class FlutterRealtimeMediaIvsPlugin:
     private var iosScreenStream: IVSLocalStageStream?
     private var iosScreenSource: IvsIosSystemScreenSource?
     private var remoteVideoStreams: [String: IVSStageStream] = [:]
-    private var platformViews: [IvsVideoPlatformView] = []
+    // Flutter owns the platform views. Holding them strongly here would make
+    // disposeStage release a view while the same collection is being mutated.
+    private let platformViews = NSHashTable<IvsVideoPlatformView>.weakObjects()
     private var shouldPublish = false
     private var videoEnabled = false
     private var connectedOnce = false
@@ -446,7 +448,7 @@ public final class FlutterRealtimeMediaIvsPlugin:
 
     private func disposeStage() {
         leave()
-        platformViews.removeAll()
+        platformViews.removeAllObjects()
     }
 
     private func deviceDiscovery() -> IVSDeviceDiscovery {
@@ -976,16 +978,12 @@ public final class FlutterRealtimeMediaIvsPlugin:
     ) {}
 
     fileprivate func add(_ view: IvsVideoPlatformView) {
-        platformViews.append(view)
+        platformViews.add(view)
         refresh(view)
     }
 
-    fileprivate func remove(_ view: IvsVideoPlatformView) {
-        platformViews.removeAll { $0 === view }
-    }
-
     private func refreshPlatformViews() {
-        platformViews.forEach(refresh)
+        platformViews.allObjects.forEach(refresh)
     }
 
     private func refresh(_ view: IvsVideoPlatformView) {
@@ -1300,9 +1298,6 @@ private final class IvsVideoPlatformView:
         container.addSubview(preview)
     }
 
-    deinit {
-        plugin?.remove(self)
-    }
 }
 
 private final class IvsVideoPlatformViewFactory:

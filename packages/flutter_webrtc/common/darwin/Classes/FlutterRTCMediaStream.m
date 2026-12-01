@@ -479,6 +479,14 @@ typedef void (^NavigatorUserMediaSuccessCallback)(RTCMediaStream* mediaStream);
   }
 
   if (videoDevice) {
+#if TARGET_OS_IPHONE
+    // Do not overwrite a camera which is still owned by another track or
+    // whose asynchronous shutdown has not finished.
+    if (self.videoCapturer) {
+      errorCallback(@"NotReadableError", @"Previous camera capture has not been released.");
+      return;
+    }
+#endif
     RTCVideoSource* videoSource = [self.peerConnectionFactory videoSource];
 #if TARGET_OS_OSX
     if (self.videoCapturer) {
@@ -514,24 +522,26 @@ typedef void (^NavigatorUserMediaSuccessCallback)(RTCMediaStream* mediaStream);
       [videoDevice unlockForConfiguration];
     }
 
-    [self.videoCapturer startCaptureWithDevice:videoDevice
-                                        format:selectedFormat
-                                           fps:selectedFps
-                             completionHandler:^(NSError* error) {
-                               if (error) {
-                                 NSLog(@"Start capture error: %@", [error localizedDescription]);
-                               }
-                             }];
-
     NSString* trackUUID = [[NSUUID UUID] UUIDString];
     RTCVideoTrack* videoTrack = [self.peerConnectionFactory videoTrackWithSource:videoSource
                                                                         trackId:trackUUID];
     LocalVideoTrack *localVideoTrack = [[LocalVideoTrack alloc] initWithTrack:videoTrack videoProcessing:videoProcessingAdapter];
       
-    __weak RTCCameraVideoCapturer* capturer = self.videoCapturer;
+    // Retain the exact capturer until its track is released. Never clear a
+    // replacement capturer from a delayed callback belonging to an older track.
+    RTCCameraVideoCapturer* capturer = self.videoCapturer;
+    __weak FlutterWebRTCPlugin* weakPlugin = self;
     self.videoCapturerStopHandlers[videoTrack.trackId] = ^(CompletionHandler handler) {
       NSLog(@"Stop video capturer, trackID %@", videoTrack.trackId);
-      [capturer stopCaptureWithCompletionHandler:handler];
+      [capturer stopCaptureWithCompletionHandler:^{
+        dispatch_async(dispatch_get_main_queue(), ^{
+          FlutterWebRTCPlugin* plugin = weakPlugin;
+          if (plugin.videoCapturer == capturer) {
+            plugin.videoCapturer = nil;
+          }
+          handler();
+        });
+      }];
     };
 
     if (!videoDeviceId) {
@@ -557,7 +567,27 @@ typedef void (^NavigatorUserMediaSuccessCallback)(RTCMediaStream* mediaStream);
 
     [self.localTracks setObject:localVideoTrack forKey:trackUUID];
 
-    successCallback(mediaStream);
+    [capturer startCaptureWithDevice:videoDevice
+                             format:selectedFormat
+                                fps:selectedFps
+                  completionHandler:^(NSError* error) {
+      dispatch_async(dispatch_get_main_queue(), ^{
+        if (!error) {
+          successCallback(mediaStream);
+          return;
+        }
+        NSLog(@"Start capture error: %@", error.localizedDescription);
+        CapturerStopHandler stop = self.videoCapturerStopHandlers[trackUUID];
+        [self.videoCapturerStopHandlers removeObjectForKey:trackUUID];
+        [mediaStream removeVideoTrack:videoTrack];
+        [self.localTracks removeObjectForKey:trackUUID];
+        if (stop) {
+          stop(^{ errorCallback(@"NotReadableError", error.localizedDescription); });
+        } else {
+          errorCallback(@"NotReadableError", error.localizedDescription);
+        }
+      });
+    }];
   } else {
     // According to step 6.2.3 of the getUserMedia() algorithm, if there is no
     // source, fail with a new OverconstrainedError.
