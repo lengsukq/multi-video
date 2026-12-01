@@ -500,6 +500,7 @@ void main() {
       await session.leave();
       expect(session.state, MediaSessionState.ended);
       expect(engine.exitCount, 1);
+      expect(engine.calls, contains('preview:stop'));
       await statsSubscription.cancel();
       await subscription.cancel();
       await session.dispose();

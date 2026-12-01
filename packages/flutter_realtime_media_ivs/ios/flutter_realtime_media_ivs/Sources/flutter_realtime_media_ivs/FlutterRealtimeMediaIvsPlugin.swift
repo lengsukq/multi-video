@@ -291,8 +291,13 @@ public final class FlutterRealtimeMediaIvsPlugin:
     }
 
     private func leave() {
+        // A teardown must never recreate the hardware camera while
+        // detaching a processed source.
+        videoEnabled = false
+        cameraStream?.setMuted(true)
+        microphoneStream?.setMuted(true)
         detachIosScreenCaptureKitSource()
-        detachProcessedVideoSource()
+        detachProcessedVideoSource(restoreCamera: false)
         stage?.leave()
         if let stage {
             stage.remove(stageDelegate)
@@ -325,7 +330,7 @@ public final class FlutterRealtimeMediaIvsPlugin:
             return
         }
         let wasEnabled = videoEnabled
-        detachProcessedVideoSource()
+        detachProcessedVideoSource(restoreCamera: false)
         if let existing = cameraStream {
             existing.setMuted(true)
             publishStreams.removeAll { $0 === existing }
@@ -353,7 +358,7 @@ public final class FlutterRealtimeMediaIvsPlugin:
         }
     }
 
-    private func detachProcessedVideoSource() {
+    private func detachProcessedVideoSource(restoreCamera: Bool = true) {
         guard processedVideoSource != nil else { return }
         let wasEnabled = videoEnabled
         processedVideoSource?.stop()
@@ -363,7 +368,7 @@ public final class FlutterRealtimeMediaIvsPlugin:
             publishStreams.removeAll { $0 === existing }
             cameraStream = nil
         }
-        if shouldPublish, wasEnabled, let camera = defaultCameraDevice() {
+        if restoreCamera, shouldPublish, wasEnabled, let camera = defaultCameraDevice() {
             let stream = IVSLocalStageStream(device: camera)
             stream.setMuted(false)
             stream.delegate = stageDelegate
@@ -477,7 +482,6 @@ public final class FlutterRealtimeMediaIvsPlugin:
         }
 
         let devices = deviceDiscovery().listLocalDevices()
-        let camera = defaultCameraDevice()
         let microphone = devices.first {
             let descriptor = $0.descriptor()
             return descriptor.type == .microphone && descriptor.isDefault
@@ -485,13 +489,6 @@ public final class FlutterRealtimeMediaIvsPlugin:
             $0.descriptor().type == .microphone
         }
 
-        if let camera {
-            let stream = IVSLocalStageStream(device: camera)
-            stream.setMuted(true)
-            stream.delegate = stageDelegate
-            cameraStream = stream
-            publishStreams.append(stream)
-        }
         if let microphone {
             let stream = IVSLocalStageStream(device: microphone)
             stream.setMuted(true)
@@ -553,6 +550,17 @@ public final class FlutterRealtimeMediaIvsPlugin:
         let enabled =
             ((arguments as? [String: Any])?["enabled"] as? Bool) ?? false
         videoEnabled = enabled
+        if !enabled, processedVideoSource == nil {
+            if let cameraStream {
+                cameraStream.setMuted(true)
+                publishStreams.removeAll { $0 === cameraStream }
+                self.cameraStream = nil
+                stage?.refreshStrategy()
+            }
+            refreshPlatformViews()
+            result(nil)
+            return
+        }
         if cameraStream == nil, processedVideoSource == nil, enabled,
            let camera = defaultCameraDevice()
         {

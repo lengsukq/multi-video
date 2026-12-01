@@ -453,6 +453,12 @@ abstract class _IvsMediaSession
     final engine = _engine;
     final cleanup = Cleanup(timeout: cleanupTimeout);
     _publishing._desktopScreenShareEnabled = false;
+    if (engine != null &&
+        !kIsWeb &&
+        defaultTargetPlatform == TargetPlatform.iOS &&
+        _snapshot.localVideoEnabled) {
+      await cleanup.run('camera.stop', () => engine.setVideoEnabled(false));
+    }
     await cleanup.run('screenCapture', _publishing._stopIosScreenCapture);
     await cleanup.run('processed.input', _publishing._processedSink.detach);
     if (engine != null) {

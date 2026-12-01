@@ -470,6 +470,7 @@ abstract class LiveKitMediaSessionBase
     _audioEngineReportTimer?.cancel();
     _audioEngineReportTimer = null;
     final cleanup = Cleanup(timeout: cleanupTimeout);
+    await cleanup.run('microphone.meter.stop', _microphoneMeter.stop);
     await cleanup.run('join.pending', () async {
       try {
         await _joinFuture;
@@ -617,7 +618,6 @@ abstract class LiveKitMediaSessionBase
   }
 
   Future<void> _tearDownRoom() async {
-    await _microphoneMeter.stop();
     final room = _room;
     final listener = _listener;
     _listener = null;

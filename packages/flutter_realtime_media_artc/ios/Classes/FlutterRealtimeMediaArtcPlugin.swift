@@ -33,6 +33,7 @@ public final class FlutterRealtimeMediaArtcPlugin: NSObject, FlutterPlugin, Flut
     private var viewer = false
     private var inChannel = false
     private var disposed = false
+    private var captureGeneration = 0
     private var localVideoEnabled = false
     private var localUserId: String?
     private var pendingJoinResult: FlutterResult?
@@ -210,10 +211,12 @@ public final class FlutterRealtimeMediaArtcPlugin: NSObject, FlutterPlugin, Flut
     }
 
     private func leave(result: @escaping FlutterResult) {
+        captureGeneration += 1
         iosScreenSink?.stop()
         iosScreenSink = nil
         detachProcessedVideoSource()
         localVideoEnabled = false
+        stopLocalCapture()
         guard let engine, inChannel else { result(nil); return }
         if pendingLeaveResult != nil {
             fail(result, code: "invalid_state", message: "ARTC leave is already in progress.")
@@ -337,11 +340,17 @@ public final class FlutterRealtimeMediaArtcPlugin: NSObject, FlutterPlugin, Flut
     }
 
     private func withPermission(_ mediaType: AVMediaType, result: @escaping FlutterResult, action: @escaping () -> Void) {
+        let generation = captureGeneration
         let status = AVCaptureDevice.authorizationStatus(for: mediaType)
         if status == .authorized { action(); return }
         if status == .notDetermined {
             AVCaptureDevice.requestAccess(for: mediaType) { granted in
                 DispatchQueue.main.async {
+                    guard generation == self.captureGeneration,
+                          self.engine != nil, self.inChannel, !self.disposed else {
+                        self.fail(result, code: "invalid_state", message: "ARTC channel closed while requesting media permission.")
+                        return
+                    }
                     if granted { action() }
                     else { self.fail(result, code: "permission_denied", message: "Camera or microphone permission was denied.") }
                 }
@@ -356,11 +365,21 @@ public final class FlutterRealtimeMediaArtcPlugin: NSObject, FlutterPlugin, Flut
         else { fail(result, code: "native_error", message: "\(message) (\(code)).") }
     }
 
+    private func stopLocalCapture() {
+        guard let engine else { return }
+        _ = engine.stopPreview()
+        _ = engine.publishLocalVideoStream(false)
+        _ = engine.enableLocalVideo(false)
+        _ = engine.publishLocalAudioStream(false)
+    }
+
     private func disposeEngine() {
+        captureGeneration += 1
         iosScreenSink?.stop()
         iosScreenSink = nil
         detachProcessedVideoSource()
         localVideoEnabled = false
+        stopLocalCapture()
         disposed = true
         if let pendingJoinResult { fail(pendingJoinResult, code: "invalid_state", message: "ARTC engine was disposed during join.") }
         pendingJoinResult = nil

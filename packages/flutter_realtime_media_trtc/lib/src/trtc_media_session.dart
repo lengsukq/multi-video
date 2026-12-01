@@ -296,6 +296,20 @@ abstract class _TrtcSessionBase
     }
     final engine = _engine;
     if (engine == null || !_enterRequested) return;
+    // Explicitly stop capture before exit/destroy. Do not let a failed
+    // capture stop prevent the native room from being released.
+    try {
+      engine.stopLocalPreview();
+    } catch (error, stack) {
+      _reportFailure(_mapError(error, 'camera.stopPreview', stack: stack));
+    }
+    if (_publishing._audioStarted) {
+      try {
+        engine.muteLocalAudio(true);
+      } catch (error, stack) {
+        _reportFailure(_mapError(error, 'audio.mute', stack: stack));
+      }
+    }
     try {
       await engine.exitRoom();
     } on TimeoutException {
