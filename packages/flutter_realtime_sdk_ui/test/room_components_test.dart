@@ -781,6 +781,7 @@ void main() {
       ),
     );
     expect(find.byType(RealtimeVideoTile), findsOneWidget);
+    final mainTileElement = tester.element(find.byType(RealtimeVideoTile));
     const viewer = MediaParticipant(id: 'iphone', displayName: 'iPhone');
     media._emit(
       media.snapshot.copyWith(
@@ -804,6 +805,11 @@ void main() {
     final tile = find.byKey(const ValueKey('cohost-iphone'));
     expect(tile, findsOneWidget);
     expect(
+      tester.element(find.byKey(mainTileElement.widget.key!)),
+      same(mainTileElement),
+      reason: 'Adding a cohost must not dispose the primary native video view.',
+    );
+    expect(
       tester.widget<RealtimeVideoTile>(tile).participant.videoTrack?.id,
       'iphone-camera',
     );
@@ -821,6 +827,10 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(tile, findsNothing);
+    expect(
+      tester.element(find.byType(RealtimeVideoTile)),
+      same(mainTileElement),
+    );
     await tester.pumpWidget(const SizedBox.shrink());
   });
 

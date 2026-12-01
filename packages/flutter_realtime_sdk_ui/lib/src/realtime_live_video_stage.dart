@@ -83,7 +83,9 @@ class RealtimeLiveVideoStage extends StatelessWidget {
           borderless: true,
           fit: fit ?? BoxFit.contain,
         );
-        if (cohosts.isEmpty) return mainTile;
+        // Keep the primary native video view in the same element subtree when
+        // cohosts appear/disappear. Reparenting it into/out of a Stack tears
+        // down its native view while an equivalent track is still publishing.
         return LayoutBuilder(
           builder: (context, viewport) {
             final compact = viewport.maxWidth < 480;
@@ -93,45 +95,46 @@ class RealtimeLiveVideoStage extends StatelessWidget {
               fit: StackFit.expand,
               children: [
                 mainTile,
-                Positioned(
-                  top: compact ? 76 : 14,
-                  right: 12,
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      for (final cohost in cohosts.take(4)) ...[
-                        Container(
-                          width: pipWidth,
-                          height: pipHeight,
-                          margin: const EdgeInsets.only(bottom: 8),
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(
-                              RealtimeUiTokens.compactRadius,
-                            ),
-                            border: Border.all(
-                              color: Colors.white.withValues(alpha: 0.28),
-                            ),
-                            boxShadow: [
-                              BoxShadow(
-                                color: Colors.black.withValues(alpha: 0.35),
-                                blurRadius: 8,
+                if (cohosts.isNotEmpty)
+                  Positioned(
+                    top: compact ? 76 : 14,
+                    right: 12,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        for (final cohost in cohosts.take(4)) ...[
+                          Container(
+                            width: pipWidth,
+                            height: pipHeight,
+                            margin: const EdgeInsets.only(bottom: 8),
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(
+                                RealtimeUiTokens.compactRadius,
                               ),
-                            ],
+                              border: Border.all(
+                                color: Colors.white.withValues(alpha: 0.28),
+                              ),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: Colors.black.withValues(alpha: 0.35),
+                                  blurRadius: 8,
+                                ),
+                              ],
+                            ),
+                            clipBehavior: Clip.antiAlias,
+                            child: RealtimeVideoTile(
+                              key: ValueKey('cohost-${cohost.id}'),
+                              participant: cohost,
+                              showNameTag: true,
+                              borderless: true,
+                              fit: BoxFit.cover,
+                            ),
                           ),
-                          clipBehavior: Clip.antiAlias,
-                          child: RealtimeVideoTile(
-                            key: ValueKey('cohost-${cohost.id}'),
-                            participant: cohost,
-                            showNameTag: true,
-                            borderless: true,
-                            fit: BoxFit.cover,
-                          ),
-                        ),
+                        ],
                       ],
-                    ],
+                    ),
                   ),
-                ),
               ],
             );
           },

@@ -25,6 +25,8 @@ class _ScreenEngine extends Fake implements agora.RtcEngine {
   final List<agora.VideoSourceType> previewStops = [];
   int updates = 0;
   final List<bool> captureEnableCalls = [];
+  final List<bool> cameraEnableCalls = [];
+  final List<String> cameraLifecycle = [];
   final List<bool> audioMuteCalls = [];
   final List<bool> videoMuteCalls = [];
   bool failStart = false;
@@ -93,6 +95,16 @@ class _ScreenEngine extends Fake implements agora.RtcEngine {
   @override
   Future<void> enableVideo() async {}
   @override
+  Future<void> enableLocalVideo(bool enabled) async {
+    cameraEnableCalls.add(enabled);
+    cameraLifecycle.add('capture:$enabled');
+  }
+
+  @override
+  Future<void> setDefaultAudioRouteToSpeakerphone(
+    bool defaultToSpeaker,
+  ) async {}
+  @override
   Future<void> enableAudioVolumeIndication({
     required int interval,
     required int smooth,
@@ -159,6 +171,7 @@ class _ScreenEngine extends Fake implements agora.RtcEngine {
         agora.VideoSourceType.videoSourceCameraPrimary,
   }) async {
     previewStops.add(sourceType);
+    cameraLifecycle.add('stopPreview');
   }
 
   @override
@@ -178,7 +191,9 @@ class _ScreenEngine extends Fake implements agora.RtcEngine {
   @override
   Future<void> leaveChannel({agora.LeaveChannelOptions? options}) async {}
   @override
-  Future<void> release({bool sync = false}) async {}
+  Future<void> release({bool sync = false}) async {
+    cameraLifecycle.add('release:$sync');
+  }
 }
 
 void main() {
@@ -188,6 +203,27 @@ void main() {
   tearDown(() {
     debugDefaultTargetPlatformOverride = null;
   });
+
+  test(
+    'iOS keeps capture off until requested and releases camera on dispose',
+    () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      final engine = _ScreenEngine();
+      final session = AgoraInteractiveSession(engineFactory: () => engine);
+      await session.join(_credential());
+      expect(engine.cameraEnableCalls, [false]);
+      await session.setVideoEnabled(true);
+      expect(engine.cameraEnableCalls, [false, true]);
+      await session.dispose();
+      expect(engine.cameraLifecycle, [
+        'capture:false',
+        'capture:true',
+        'stopPreview',
+        'capture:false',
+        'release:true',
+      ]);
+    },
+  );
 
   test(
     'dynamic Agora cohost changes role and token without joining again',

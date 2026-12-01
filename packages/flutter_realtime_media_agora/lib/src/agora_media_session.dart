@@ -238,6 +238,12 @@ abstract class _AgoraMediaSession
       }
       await engine.enableVideo();
       _ensureJoinNotCancelled();
+      if (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS) {
+        // Receiving video does not require owning the local camera. Keep
+        // capture disabled until an explicit publisher camera-on operation.
+        await engine.enableLocalVideo(false);
+        _ensureJoinNotCancelled();
+      }
       await engine.enableAudioVolumeIndication(
         interval: 250,
         smooth: 3,
@@ -394,6 +400,17 @@ abstract class _AgoraMediaSession
     final cleanup = Cleanup(timeout: cleanupTimeout);
     await cleanup.run('processed.input', _publishing._processedSink.detach);
     if (engine != null) {
+      if (!kIsWeb &&
+          defaultTargetPlatform == TargetPlatform.iOS &&
+          handler != null) {
+        // Stop native camera capture explicitly before destroying the RTC
+        // engine. Do not rely on publication mute to release AVCapture.
+        await cleanup.run('engine.camera.stopPreview', engine.stopPreview);
+        await cleanup.run(
+          'engine.camera.disableCapture',
+          () => engine.enableLocalVideo(false),
+        );
+      }
       if (hadIosScreenCapture) {
         await cleanup.run(
           'screenCapture.ios',
@@ -414,7 +431,9 @@ abstract class _AgoraMediaSession
           () => engine.destroyCustomVideoTrack(customTrackId),
         );
       }
-      await cleanup.run('engine.release', engine.release);
+      // Agora 6.6.x documents that only synchronous release is supported.
+      // Await destruction before another session can create the engine.
+      await cleanup.run('engine.release', () => engine.release(sync: true));
     }
     cleanup.finish(domain: providerId);
   }

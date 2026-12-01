@@ -67,7 +67,7 @@ class AgoraTrackRenderer extends MediaTrackRenderer {
         '${track.id}:${renderMode.name}:${sourceType.name}:$useFlutterTexture';
     final engineControllers = _controllers[track.engine] ??=
         <String, agora.VideoViewController>{};
-    final controller = engineControllers.putIfAbsent(cacheKey, () {
+    agora.VideoViewController createController() {
       if (track.isLocal) {
         return agora.VideoViewController(
           rtcEngine: track.engine,
@@ -94,7 +94,16 @@ class AgoraTrackRenderer extends MediaTrackRenderer {
         ),
         connection: agora.RtcConnection(channelId: track.channelId),
       );
-    });
+    }
+
+    // UIKit platform-view controllers carry a mutable native view handle.
+    // Sharing one between a disappearing tile and a newly mounted tile lets
+    // asynchronous removal of the old view unbind the new view. A fresh
+    // controller is safe on ordinary rebuilds: Agora's isSame/updateController
+    // path preserves the existing handle for equivalent canvas settings.
+    final controller = !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS
+        ? createController()
+        : engineControllers.putIfAbsent(cacheKey, createController);
 
     return agora.AgoraVideoView(
       key: ValueKey(cacheKey),

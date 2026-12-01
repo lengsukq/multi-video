@@ -88,6 +88,49 @@ void main() {
     }
   });
 
+  testWidgets('iOS camera tiles never share mutable native view controllers', (
+    tester,
+  ) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    try {
+      final engine = _Engine();
+      for (final local in [true, false]) {
+        late agora.AgoraVideoView first;
+        late agora.AgoraVideoView second;
+        await tester.pumpWidget(
+          Builder(
+            builder: (context) {
+              final track = AgoraMediaVideoTrack(
+                engine: engine,
+                channelId: 'live',
+                uid: 123,
+                local: local,
+              );
+              const renderer = AgoraTrackRenderer();
+              first =
+                  renderer.buildView(context, track) as agora.AgoraVideoView;
+              second =
+                  renderer.buildView(context, track) as agora.AgoraVideoView;
+              return const SizedBox.shrink();
+            },
+          ),
+        );
+        expect(identical(first.controller, second.controller), isFalse);
+        expect(first.controller.canvas.uid, second.controller.canvas.uid);
+        expect(
+          first.controller.canvas.sourceType,
+          second.controller.canvas.sourceType,
+        );
+        expect(
+          first.controller.connection?.channelId,
+          second.controller.connection?.channelId,
+        );
+      }
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
+  });
+
   testWidgets('remote screen tracks attach Agora screen video, not camera', (
     tester,
   ) async {
