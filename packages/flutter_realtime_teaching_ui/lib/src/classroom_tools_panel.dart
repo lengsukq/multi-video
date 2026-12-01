@@ -91,8 +91,9 @@ class _ClassroomToolsPanelState extends State<ClassroomToolsPanel> {
   Future<void> _publish(ClassroomToolKind kind) async {
     if (_dialogOpen ||
         !widget.publishTools.contains(kind) ||
-        widget.classroom.state?.canPublishTeachingTools != true)
+        widget.classroom.state?.canPublishTeachingTools != true) {
       return;
+    }
     setState(() => _dialogOpen = true);
     final strings = ClassroomStrings.of(context);
     try {
