@@ -51,7 +51,7 @@ class SinglePackageAuditTest(unittest.TestCase):
     def test_repository_has_native_plugins_and_requires_real_merge(self):
         report = audit()
         self.assertEqual(report["target"], "ONE hosted pub.dev package named flutter_realtime_sdk")
-        self.assertEqual(report["internalModules"], 44)
+        self.assertEqual(report["internalModules"], 47)
         self.assertGreater(report["internalPackageImports"], 0)
         self.assertGreater(report["pathOrGitDependencyPackages"], 0)
         self.assertIn("android", report["pluginRegistrations"])
