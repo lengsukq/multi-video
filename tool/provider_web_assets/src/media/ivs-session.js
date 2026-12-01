@@ -392,9 +392,12 @@ export function createIvsSession(session, context) {
           if (!nextToken) throw new Error('IVS exchangeToken requires a token.');
           const nextRole = String(nextPayload.role || session.role || 'viewer');
           const nextCaps = Array.isArray(nextIvs.capabilities) ? nextIvs.capabilities : info.capabilities;
-          session.role = nextRole;
-          canPublish = nextRole !== 'viewer' && nextCaps?.includes('PUBLISH');
-          if (!canPublish) {
+          if (!nextIvs.tokenExchangeSupported || typeof stage.exchangeToken !== 'function') {
+            throw new Error('IVS in-place exchange is not supported by these credentials or runtime.');
+          }
+          const nextCanPublish = nextRole !== 'viewer' && nextCaps?.includes('PUBLISH');
+          if (!nextCanPublish) {
+            canPublish = false;
             for (const stream of [...localStreams]) {
               stream.mediaStreamTrack.stop();
             }
@@ -405,18 +408,13 @@ export function createIvsSession(session, context) {
             session.localMuted = true;
             session.localVideoEnabled = false;
           }
-          swappingStage = true;
-          try {
-            await stage.leave();
-            stage.removeAllListeners?.();
-            for (const stream of [...remoteAudioStreams]) releaseRemoteAudio(stream);
-            remoteStreams.clear();
-            stage = buildStage(nextToken);
-            session.stage = stage;
-            await stage.join();
-          } finally {
-            swappingStage = false;
-          }
+          // SDK 1.38.1 supports exchanging self-signed JWTs on the existing
+          // stage. Do not replace the Stage or its remote subscriptions.
+          await stage.exchangeToken(nextToken);
+          session.role = nextRole;
+          session.payload = nextPayload;
+          canPublish = nextCanPublish;
+          stage.refreshStrategy();
           return;
         }
         if (name === 'selectAudioOutput') {

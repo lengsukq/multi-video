@@ -55,6 +55,29 @@ export function createArtcSession(session, context) {
         session.localVideoEnabled = false;
       },
       async command(name, args) {
+        if (name === 'switchLiveRole') {
+          const payload = args.payload || {};
+          const next = payload.artc || {};
+          const target = payload.role;
+          if (info.scene !== 'live' || !['participant', 'viewer'].includes(target) ||
+              !next.authInfo || next.appId !== info.appId || next.channelId !== info.channelId || next.userId !== info.userId) {
+            throw new Error('Invalid ARTC live role credentials.');
+          }
+          if (target === 'viewer') {
+            if (session.screenTrack) await this.command('setScreenShareEnabled', {enabled: false});
+            await this.command('setVideoEnabled', {enabled: false});
+            await this.command('setMuted', {muted: true});
+          }
+          await checked('refresh live authentication', () => engine.refreshAuthInfo(next.authInfo));
+          const desiredRole = target === 'viewer' ? roles.AliRtcSdkLive : roles.AliRtcSdkInteractive;
+          await checked('change live role', () => engine.setClientRole(desiredRole));
+          if (engine.getCurrentClientRole() !== desiredRole) {
+            throw new Error('ARTC did not confirm the requested live role.');
+          }
+          session.role = target;
+          session.payload = payload;
+          return;
+        }
         if (name === 'setMuted') {
           const muted = Boolean(args.muted);
           if (session.role === 'viewer' && !muted) {

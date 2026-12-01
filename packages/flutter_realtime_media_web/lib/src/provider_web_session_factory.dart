@@ -27,7 +27,8 @@ class ProviderWebSessionFactory
   Set<MediaRole> get supportedRoles => profile.supportedRoles;
 
   @override
-  bool get supportsRoleReconnect => const {'agora', 'trtc', 'artc'}.contains(providerId);
+  bool get supportsRoleReconnect =>
+      const {'agora', 'trtc', 'artc', 'ivs'}.contains(providerId);
 
   @override
   MediaBackgroundCapabilities backgroundCapabilitiesFor(MediaRole role) {

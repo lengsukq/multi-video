@@ -74,6 +74,28 @@ export function createTrtcSession(session, context) {
         session.localVideoEnabled = false;
       },
       async command(name, args) {
+        if (name === 'switchLiveRole') {
+          const payload = args.payload || {};
+          const next = payload.trtc || {};
+          const target = payload.role;
+          if (info.scene !== 'live' || !['participant', 'viewer'].includes(target) ||
+              !next.privateMapKey || Number(next.sdkAppId) !== Number(info.sdkAppId) ||
+              next.strRoomId !== info.strRoomId || next.userId !== info.userId) {
+            throw new Error('Invalid TRTC live role credentials.');
+          }
+          if (target === 'viewer') {
+            if (session.screenTrack) await this.command('setScreenShareEnabled', {enabled: false});
+            if (session.localVideoEnabled) await this.command('setVideoEnabled', {enabled: false});
+            if (audioStarted) await trtc.stopLocalAudio();
+            audioStarted = false;
+            session.localMuted = true;
+            session.localVideoEnabled = false;
+          }
+          await trtc.switchRole(target === 'viewer' ? sdk.TYPE.ROLE_AUDIENCE : sdk.TYPE.ROLE_ANCHOR, {privateMapKey: next.privateMapKey});
+          session.role = target;
+          session.payload = payload;
+          return;
+        }
         if (name === 'setMuted') {
           const muted = Boolean(args.muted);
           if (session.role === 'viewer' && !muted) {

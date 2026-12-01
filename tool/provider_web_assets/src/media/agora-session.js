@@ -244,6 +244,47 @@ export function createAgoraSession(session, context) {
         session.localVideoEnabled = false;
       },
       async command(name, args) {
+        if (name === 'switchLiveRole') {
+          const nextPayload = args.payload || {};
+          const next = nextPayload.agora || {};
+          const target = nextPayload.role;
+          if (!live || !['participant', 'viewer'].includes(target) ||
+              !next.token || String(next.uid) !== String(info.uid) ||
+              next.channelName !== info.channelName || next.appId !== info.appId) {
+            throw new Error('Invalid Agora live role credentials.');
+          }
+          if (target === 'viewer') {
+            // Agora requires unpublishing all tracks before becoming audience.
+            stopScreenShareSignalTimer();
+            if (localTracks.screen) sendScreenShareSignal('stopped');
+            await client.unpublish();
+            localTracks.audio?.close?.();
+            localTracks.video?.close?.();
+            localTracks.screen?.close?.();
+            localTracks.pipeline?.stop?.();
+            providerInputTrack?.stop?.();
+            providerInputTrack = null;
+            localTracks.audio = null;
+            localTracks.video = null;
+            localTracks.screen = null;
+            localTracks.pipeline = null;
+            localTracks.videoPublished = false;
+            processedSourceId = null;
+            session.processedSourceId = null;
+            session.localMuted = true;
+            session.localVideoEnabled = false;
+            removeVideoTrack(session, localTracks.videoTrackId);
+            removeVideoTrack(session, 'agora:screen:local');
+            await client.setClientRole('audience');
+            await client.renewToken(next.token);
+          } else {
+            await client.renewToken(next.token);
+            await client.setClientRole('host');
+          }
+          session.role = target;
+          session.payload = nextPayload;
+          return;
+        }
         if (name === 'setMuted') {
           const muted = Boolean(args.muted);
           if (!muted && session.role === 'viewer') {

@@ -164,7 +164,18 @@ abstract class ProviderWebSessionBase
   }
 
   @override
-  bool get supportsRoleSwitch => providerId == 'ivs' && _roleChangeCallback != null;
+  bool get supportsRoleSwitch {
+    if (_roleChangeCallback == null) return false;
+    final block = joinPayload[providerId];
+    if (block is! Map) return false;
+    return switch (providerId) {
+      'ivs' => block['tokenExchangeSupported'] == true,
+      'agora' || 'trtc' || 'artc' =>
+        joinPayload['roomMode'] == 'broadcast' &&
+            block['dynamicLiveRoles'] == true,
+      _ => false,
+    };
+  }
 
   @override
   void setRoleChangeCallback(MediaRoleChangeCallback? callback) {
@@ -196,7 +207,7 @@ abstract class ProviderWebSessionBase
   Future<MediaSession> switchRole(MediaRole targetRole) async {
     _ensureActive();
     if (targetRole == role) return this;
-    if (providerId != 'ivs') {
+    if (!supportsRoleSwitch) {
       throw RealtimeException(
         code: RealtimeErrorCode.unsupportedFeature,
         message: '$providerId does not support live role switching on Web.',
@@ -213,6 +224,54 @@ abstract class ProviderWebSessionBase
     }
     final nextJoinInfo = await callback(targetRole);
     final nextPayload = nextJoinInfo.payload;
+    if (nextJoinInfo.providerId != providerId ||
+        nextJoinInfo.role != targetRole ||
+        nextPayload['roomCode'] != joinPayload['roomCode'] ||
+        nextPayload['participantId'] != joinPayload['participantId']) {
+      throw const RealtimeException(
+        code: RealtimeErrorCode.invalidArgument,
+        message:
+            'Role change credentials must preserve the room and participant.',
+      );
+    }
+    final currentBlock = joinPayload[providerId] as Map;
+    final nextBlock = nextPayload[providerId];
+    final identityMatches =
+        nextBlock is Map &&
+        switch (providerId) {
+          'ivs' =>
+            nextBlock['tokenExchangeSupported'] == true &&
+                nextBlock['tokenParticipantId'] ==
+                    currentBlock['tokenParticipantId'] &&
+                nextBlock['stageArn'] == currentBlock['stageArn'],
+          'agora' =>
+            nextBlock['dynamicLiveRoles'] == true &&
+                nextPayload['roomMode'] == 'broadcast' &&
+                nextBlock['uid'].toString() == currentBlock['uid'].toString() &&
+                nextBlock['appId'] == currentBlock['appId'] &&
+                nextBlock['channelName'] == currentBlock['channelName'],
+          'trtc' =>
+            nextBlock['dynamicLiveRoles'] == true &&
+                nextBlock['scene'] == 'live' &&
+                nextBlock['sdkAppId'].toString() ==
+                    currentBlock['sdkAppId'].toString() &&
+                nextBlock['strRoomId'] == currentBlock['strRoomId'] &&
+                nextBlock['userId'] == currentBlock['userId'],
+          'artc' =>
+            nextBlock['dynamicLiveRoles'] == true &&
+                nextBlock['scene'] == 'live' &&
+                nextBlock['appId'] == currentBlock['appId'] &&
+                nextBlock['channelId'] == currentBlock['channelId'] &&
+                nextBlock['userId'] == currentBlock['userId'],
+          _ => false,
+        };
+    if (!identityMatches) {
+      throw RealtimeException(
+        code: RealtimeErrorCode.invalidArgument,
+        message: 'Role credentials changed the active provider identity.',
+        providerId: providerId,
+      );
+    }
     if (targetRole == MediaRole.viewer) {
       if (_auxiliaryScreenShareActive || _snapshot.localScreenShareEnabled) {
         try {
@@ -223,7 +282,9 @@ abstract class ProviderWebSessionBase
       }
       await detachProcessedVideoSourceInternal();
     }
-    await _command('exchangeToken', {'payload': nextPayload});
+    await _command(providerId == 'ivs' ? 'exchangeToken' : 'switchLiveRole', {
+      'payload': nextPayload,
+    });
     final next = _buildSessionForRole(targetRole, nextPayload);
     next._adoptStateFrom(this);
     return next;

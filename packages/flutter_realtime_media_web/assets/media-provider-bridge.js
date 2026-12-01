@@ -282,6 +282,47 @@
         session.localVideoEnabled = false;
       },
       async command(name, args) {
+        if (name === "switchLiveRole") {
+          const nextPayload = args.payload || {};
+          const next = nextPayload.agora || {};
+          const target = nextPayload.role;
+          if (!live || !["participant", "viewer"].includes(target) ||
+              !next.token || String(next.uid) !== String(info.uid) ||
+              next.channelName !== info.channelName || next.appId !== info.appId) {
+            throw new Error("Invalid Agora live role credentials.");
+          }
+          if (target === "viewer") {
+            // Agora requires unpublishing all tracks before becoming audience.
+            stopScreenShareSignalTimer();
+            if (localTracks.screen) sendScreenShareSignal("stopped");
+            await client.unpublish();
+            localTracks.audio?.close?.();
+            localTracks.video?.close?.();
+            localTracks.screen?.close?.();
+            localTracks.pipeline?.stop?.();
+            providerInputTrack?.stop?.();
+            providerInputTrack = null;
+            localTracks.audio = null;
+            localTracks.video = null;
+            localTracks.screen = null;
+            localTracks.pipeline = null;
+            localTracks.videoPublished = false;
+            processedSourceId = null;
+            session.processedSourceId = null;
+            session.localMuted = true;
+            session.localVideoEnabled = false;
+            removeVideoTrack(session, localTracks.videoTrackId);
+            removeVideoTrack(session, "agora:screen:local");
+            await client.setClientRole("audience");
+            await client.renewToken(next.token);
+          } else {
+            await client.renewToken(next.token);
+            await client.setClientRole("host");
+          }
+          session.role = target;
+          session.payload = nextPayload;
+          return;
+        }
         if (name === "setMuted") {
           const muted = Boolean(args.muted);
           if (!muted && session.role === "viewer") {
@@ -576,6 +617,28 @@
         session.localVideoEnabled = false;
       },
       async command(name, args) {
+        if (name === "switchLiveRole") {
+          const payload = args.payload || {};
+          const next = payload.trtc || {};
+          const target = payload.role;
+          if (info.scene !== "live" || !["participant", "viewer"].includes(target) ||
+              !next.privateMapKey || Number(next.sdkAppId) !== Number(info.sdkAppId) ||
+              next.strRoomId !== info.strRoomId || next.userId !== info.userId) {
+            throw new Error("Invalid TRTC live role credentials.");
+          }
+          if (target === "viewer") {
+            if (session.screenTrack) await this.command("setScreenShareEnabled", {enabled: false});
+            if (session.localVideoEnabled) await this.command("setVideoEnabled", {enabled: false});
+            if (audioStarted) await trtc.stopLocalAudio();
+            audioStarted = false;
+            session.localMuted = true;
+            session.localVideoEnabled = false;
+          }
+          await trtc.switchRole(target === "viewer" ? sdk.TYPE.ROLE_AUDIENCE : sdk.TYPE.ROLE_ANCHOR, {privateMapKey: next.privateMapKey});
+          session.role = target;
+          session.payload = payload;
+          return;
+        }
         if (name === "setMuted") {
           const muted = Boolean(args.muted);
           if (session.role === "viewer" && !muted) {
@@ -766,6 +829,29 @@
         session.localVideoEnabled = false;
       },
       async command(name, args) {
+        if (name === "switchLiveRole") {
+          const payload = args.payload || {};
+          const next = payload.artc || {};
+          const target = payload.role;
+          if (info.scene !== "live" || !["participant", "viewer"].includes(target) ||
+              !next.authInfo || next.appId !== info.appId || next.channelId !== info.channelId || next.userId !== info.userId) {
+            throw new Error("Invalid ARTC live role credentials.");
+          }
+          if (target === "viewer") {
+            if (session.screenTrack) await this.command("setScreenShareEnabled", {enabled: false});
+            await this.command("setVideoEnabled", {enabled: false});
+            await this.command("setMuted", {muted: true});
+          }
+          await checked("refresh live authentication", () => engine.refreshAuthInfo(next.authInfo));
+          const desiredRole = target === "viewer" ? roles.AliRtcSdkLive : roles.AliRtcSdkInteractive;
+          await checked("change live role", () => engine.setClientRole(desiredRole));
+          if (engine.getCurrentClientRole() !== desiredRole) {
+            throw new Error("ARTC did not confirm the requested live role.");
+          }
+          session.role = target;
+          session.payload = payload;
+          return;
+        }
         if (name === "setMuted") {
           const muted = Boolean(args.muted);
           if (session.role === "viewer" && !muted) {
@@ -1301,9 +1387,12 @@
           if (!nextToken) throw new Error("IVS exchangeToken requires a token.");
           const nextRole = String(nextPayload.role || session.role || "viewer");
           const nextCaps = Array.isArray(nextIvs.capabilities) ? nextIvs.capabilities : info.capabilities;
-          session.role = nextRole;
-          canPublish = nextRole !== "viewer" && nextCaps?.includes("PUBLISH");
-          if (!canPublish) {
+          if (!nextIvs.tokenExchangeSupported || typeof stage.exchangeToken !== "function") {
+            throw new Error("IVS in-place exchange is not supported by these credentials or runtime.");
+          }
+          const nextCanPublish = nextRole !== "viewer" && nextCaps?.includes("PUBLISH");
+          if (!nextCanPublish) {
+            canPublish = false;
             for (const stream of [...localStreams]) {
               stream.mediaStreamTrack.stop();
             }
@@ -1314,18 +1403,11 @@
             session.localMuted = true;
             session.localVideoEnabled = false;
           }
-          swappingStage = true;
-          try {
-            await stage.leave();
-            stage.removeAllListeners?.();
-            for (const stream of [...remoteAudioStreams]) releaseRemoteAudio(stream);
-            remoteStreams.clear();
-            stage = buildStage(nextToken);
-            session.stage = stage;
-            await stage.join();
-          } finally {
-            swappingStage = false;
-          }
+          await stage.exchangeToken(nextToken);
+          session.role = nextRole;
+          session.payload = nextPayload;
+          canPublish = nextCanPublish;
+          stage.refreshStrategy();
           return;
         }
         if (name === "selectAudioOutput") {
