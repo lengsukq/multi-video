@@ -6,6 +6,64 @@ import 'package:flutter_realtime_sdk_ui/src/classroom_sidebar_visuals.dart';
 
 /// One raise-hand entry per role and a teacher queue that actually opens.
 void main() {
+  for (final (mode, label) in [
+    (null, 'classroom'),
+    ('meeting', 'meeting'),
+    ('broadcast', 'live stream'),
+  ]) {
+    testWidgets('shared roster events use $label wording', (tester) async {
+      final repository = _ActivityRepository(teacher: true);
+      final room = await _room(tester, repository, mode: mode);
+      addTearDown(room.dispose);
+      final session = room.teachingTools! as ClassroomSession;
+      await session.refresh();
+      expect(session.state?.revision, 0);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(body: RealtimeRoomEventOverlay(room: room)),
+        ),
+      );
+      await tester.pump();
+      void member(bool online) {
+        repository.students
+          ..clear()
+          ..add(
+            ClassroomStudent(
+              userId: 'viewer',
+              participantId: 'viewer',
+              displayName: 'Alice',
+              online: online,
+              handRaised: false,
+              canSpeak: false,
+            ),
+          );
+        repository.revision++;
+      }
+
+      member(true);
+      await session.refresh();
+      expect(session.state?.students.single.displayName, 'Alice');
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Alice joined the $label'),
+        findsOneWidget,
+        reason: tester
+            .widgetList<Text>(find.byType(Text))
+            .map((t) => t.data)
+            .join(' | '),
+      );
+      member(false);
+      await session.refresh();
+      await tester.pumpAndSettle();
+      expect(find.text('Alice left the $label'), findsOneWidget);
+      if (mode != null) {
+        expect(find.text('Alice joined the classroom'), findsNothing);
+        expect(find.text('Alice left the classroom'), findsNothing);
+      }
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.runAsync(room.dispose);
+    });
+  }
   for (final mode in ['meeting', 'broadcast']) {
     testWidgets('teaching tools work without classroom mode in $mode', (
       tester,
@@ -22,7 +80,7 @@ void main() {
       final entry = find.byTooltip('Teaching tools');
       expect(entry, findsOneWidget);
       final messages = find.byTooltip(
-        mode == 'broadcast' ? 'Live messages' : 'Classroom messages',
+        mode == 'broadcast' ? 'Live messages' : 'Meeting messages',
       );
       expect(
         find.descendant(
@@ -38,6 +96,11 @@ void main() {
       await tester.tap(messages);
       await tester.pumpAndSettle();
       expect(find.byType(Dialog), findsOneWidget);
+      expect(
+        find.text(mode == 'broadcast' ? 'Live messages' : 'Meeting messages'),
+        findsOneWidget,
+      );
+      expect(find.text('Classroom messages'), findsNothing);
       await tester.tap(find.byTooltip('Close'));
       await tester.pumpAndSettle();
       expect(find.byTooltip('Hand requests'), findsNothing);
@@ -909,13 +972,14 @@ class _ActivityRepository implements ClassroomRepository {
   final bool teacher;
   int revision = 0;
   final activities = <ClassroomActivity>[];
+  final students = <ClassroomStudent>[];
 
   ClassroomState get current => ClassroomState(
     roomCode: 'activity-room',
     role: teacher ? ClassroomRole.teacher : ClassroomRole.student,
     selfUserId: teacher ? 'teacher' : 'student',
     revision: revision,
-    students: const [],
+    students: List.of(students),
     questions: const [],
     stats: const ClassroomStats(),
     tools: ClassroomToolsState(activities: activities),

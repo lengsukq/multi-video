@@ -788,7 +788,9 @@ class _RealtimeMeetingPageState extends State<RealtimeMeetingPage> {
       if (_teachingTools != null)
         RealtimeMeetingRailItem(
           icon: Icons.notifications_outlined,
-          tooltip: strings.isZh ? '课堂消息' : 'Classroom messages',
+          tooltip: widget.showClassroom && widget.room.classroom != null
+              ? (strings.isZh ? '课堂消息' : 'Classroom messages')
+              : (strings.isZh ? '会议消息' : 'Meeting messages'),
           badgeCount: unread,
           onPressed: _messageCenter.open,
         ),

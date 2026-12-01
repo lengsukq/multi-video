@@ -75,9 +75,9 @@ void main() {
         joined(name);
       }
       await tester.pump();
-      expect(find.text('A joined'), findsNothing);
+      expect(find.text('A joined the meeting'), findsNothing);
       for (final name in ['B', 'C', 'D']) {
-        expect(find.text('$name joined'), findsOneWidget);
+        expect(find.text('$name joined the meeting'), findsOneWidget);
       }
       await tester.pump(const Duration(seconds: 6));
       expect(find.byType(Card), findsNothing);

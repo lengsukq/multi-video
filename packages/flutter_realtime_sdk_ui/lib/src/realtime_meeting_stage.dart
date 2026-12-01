@@ -108,6 +108,7 @@ class _RealtimeMeetingStageState extends State<RealtimeMeetingStage> {
                 right: showSelf ? 180 : 12,
                 child: RealtimeRoomEventOverlay(
                   room: controller.room,
+                  roomMode: MediaRoomMode.meeting,
                   showClassroom: widget.showClassroom,
                   showTeachingTools: widget.showTeachingTools,
                   messageCenter: widget.messageCenter,

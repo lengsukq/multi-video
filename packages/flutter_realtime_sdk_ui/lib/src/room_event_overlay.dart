@@ -37,6 +37,7 @@ class RealtimeRoomEventOverlay extends StatefulWidget {
     super.key,
     this.classroom,
     this.room,
+    this.roomMode,
     this.showClassroom = true,
     this.showTeachingTools = true,
     this.messageCenter,
@@ -45,6 +46,9 @@ class RealtimeRoomEventOverlay extends StatefulWidget {
 
   final ClassroomSession? classroom;
   final RealtimeRoom? room;
+
+  /// Explicit page mode for direct rooms without backend mode metadata.
+  final MediaRoomMode? roomMode;
   final bool showClassroom;
   final bool showTeachingTools;
 
@@ -74,6 +78,40 @@ class _RoomToast {
 }
 
 class _RealtimeRoomEventOverlayState extends State<RealtimeRoomEventOverlay> {
+  bool get _isLive =>
+      widget.roomMode == MediaRoomMode.broadcast ||
+      (widget.roomMode == null &&
+          widget.room?.media.backendMetadata['roomMode'] ==
+              MediaRoomMode.broadcast.wireName);
+  bool get _isLesson =>
+      !_isLive &&
+      (widget.classroom != null ||
+          (widget.showClassroom && widget.room?.classroom != null));
+  String get _sceneZh => _isLive
+      ? '直播'
+      : _isLesson
+      ? '课堂'
+      : '会议';
+  String get _sceneEn => _isLive
+      ? 'live stream'
+      : _isLesson
+      ? 'classroom'
+      : 'meeting';
+  String get _leaderZh => _isLive
+      ? '主播'
+      : _isLesson
+      ? '老师'
+      : '主持人';
+  String get _leaderEn => _isLive
+      ? 'Host'
+      : _isLesson
+      ? 'Teacher'
+      : 'Host';
+  String get _messagesEn => _isLive
+      ? 'Live messages'
+      : _isLesson
+      ? 'Classroom messages'
+      : 'Meeting messages';
   StreamSubscription<ClassroomStateEvent>? _events;
   StreamSubscription<ClassroomNotification>? _notifications;
   StreamSubscription<ClassroomState>? _states;
@@ -129,7 +167,15 @@ class _RealtimeRoomEventOverlayState extends State<RealtimeRoomEventOverlay> {
           !active &&
           _expiredTimerNotified != current.endsAt) {
         _expiredTimerNotified = current.endsAt;
-        _show('课堂倒计时已结束', 'Classroom timer finished', tab: 0);
+        _show(
+          '$_sceneZh倒计时已结束',
+          '${_isLesson
+              ? 'Classroom'
+              : _isLive
+              ? 'Live'
+              : 'Meeting'} timer finished',
+          tab: 0,
+        );
       }
       if (_visible.isEmpty && !active) return;
       setState(() => _visible.removeWhere((t) => t.until <= _elapsed));
@@ -197,6 +243,7 @@ class _RealtimeRoomEventOverlayState extends State<RealtimeRoomEventOverlay> {
     }
     if (oldWidget.classroom != widget.classroom ||
         oldWidget.room != widget.room ||
+        oldWidget.roomMode != widget.roomMode ||
         oldWidget.showClassroom != widget.showClassroom ||
         oldWidget.showTeachingTools != widget.showTeachingTools) {
       unawaited(_events?.cancel());
@@ -288,14 +335,14 @@ class _RealtimeRoomEventOverlayState extends State<RealtimeRoomEventOverlay> {
     if (event case RealtimeMediaEvent(:final event)) {
       if (event is MediaParticipantJoined && _classroom == null) {
         _show(
-          '${event.participant.displayName} 加入了房间',
-          '${event.participant.displayName} joined',
+          '${event.participant.displayName} 加入了$_sceneZh',
+          '${event.participant.displayName} joined the $_sceneEn',
         );
       }
       if (event is MediaParticipantLeft && _classroom == null) {
         _show(
-          '${event.displayName ?? event.participantId} 离开了房间',
-          '${event.displayName ?? event.participantId} left',
+          '${event.displayName ?? event.participantId} 离开了$_sceneZh',
+          '${event.displayName ?? event.participantId} left the $_sceneEn',
         );
       }
       if (widget.room?.sharedContent == null &&
@@ -391,6 +438,8 @@ class _RealtimeRoomEventOverlayState extends State<RealtimeRoomEventOverlay> {
         context: context,
         builder: (dialog) => _ClassroomEventCenter(
           classroom: classroom,
+          sceneZh: _sceneZh,
+          messagesEn: _messagesEn,
           history: _history,
           initialTab: tab,
           activityId: activityId,
@@ -427,13 +476,13 @@ class _RealtimeRoomEventOverlayState extends State<RealtimeRoomEventOverlay> {
       ClassroomStateEventKind.speakGranted =>
         selfPermissionChange
             ? (
-                '老师已允许你发言，请打开麦克风',
-                'Teacher allowed you to speak. Turn on your microphone.',
+                '$_leaderZh已允许你发言，请打开麦克风',
+                '$_leaderEn allowed you to speak. Turn on your microphone.',
               )
             : ('获得发言权限', 'was allowed to speak'),
       ClassroomStateEventKind.speakRevoked =>
         selfPermissionChange
-            ? ('老师已收回你的发言权限', 'Your speaking permission was revoked.')
+            ? ('$_leaderZh已收回你的发言权限', 'Your speaking permission was revoked.')
             : ('发言权限已撤销', 'lost speaking permission'),
       ClassroomStateEventKind.questionAsked => ('提出了问题', 'asked a question'),
       ClassroomStateEventKind.questionAnswered => (
@@ -445,13 +494,16 @@ class _RealtimeRoomEventOverlayState extends State<RealtimeRoomEventOverlay> {
         'had a question resolved',
       ),
       ClassroomStateEventKind.studentJoined => (
-        '加入了课堂',
-        'joined the classroom',
+        '加入了$_sceneZh',
+        'joined the $_sceneEn',
       ),
-      ClassroomStateEventKind.studentLeft => ('离开了课堂', 'left the classroom'),
+      ClassroomStateEventKind.studentLeft => (
+        '离开了$_sceneZh',
+        'left the $_sceneEn',
+      ),
       ClassroomStateEventKind.feedbackSent => (
-        '发送了课堂反馈',
-        'sent classroom feedback',
+        '发送了$_sceneZh反馈',
+        'sent $_sceneEn feedback',
       ),
     };
     _show(
@@ -472,7 +524,7 @@ class _RealtimeRoomEventOverlayState extends State<RealtimeRoomEventOverlay> {
             : tools?.notices.where((n) => n.id == notice.itemId).firstOrNull;
         if (latest != null) {
           _show(
-            '课堂通知：${latest.text}',
+            '$_sceneZh通知：${latest.text}',
             'Announcement: ${latest.text}',
             tab: 0,
             dedupeKey: 'notice:${latest.id}',
@@ -484,7 +536,7 @@ class _RealtimeRoomEventOverlayState extends State<RealtimeRoomEventOverlay> {
             : tools?.homework.where((h) => h.id == notice.itemId).firstOrNull;
         if (latest != null) {
           _show(
-            '老师发布了作业：${latest.title}',
+            '$_leaderZh发布了作业：${latest.title}',
             'Homework published: ${latest.title}',
             tab: 0,
             dedupeKey: 'homework:${latest.id}',
@@ -496,7 +548,7 @@ class _RealtimeRoomEventOverlayState extends State<RealtimeRoomEventOverlay> {
             : tools?.materials.where((m) => m.id == notice.itemId).firstOrNull;
         if (latest != null) {
           _show(
-            '老师分享了资料：${latest.title}',
+            '$_leaderZh分享了资料：${latest.title}',
             'Material shared: ${latest.title}',
             tab: 0,
             dedupeKey: 'material:${latest.id}',
@@ -508,7 +560,7 @@ class _RealtimeRoomEventOverlayState extends State<RealtimeRoomEventOverlay> {
             : tools?.activities.where((a) => a.id == notice.itemId).firstOrNull;
         if (latest != null) {
           _show(
-            '老师发布了互动：${latest.title}',
+            '$_leaderZh发布了互动：${latest.title}',
             'Activity published: ${latest.title}',
             tab: 0,
             activityId: latest.id,
@@ -522,7 +574,11 @@ class _RealtimeRoomEventOverlayState extends State<RealtimeRoomEventOverlay> {
         if (item != null) {
           _show(
             _classroom?.state?.isTeacher == true
-                ? '${item.title}：有学生提交了回答（共 ${item.responseCount} 人）'
+                ? '${item.title}：有${_isLesson
+                      ? '学生'
+                      : _isLive
+                      ? '观众'
+                      : '成员'}提交了回答（共 ${item.responseCount} 人）'
                 : '你已提交互动回答：${item.title}',
             _classroom?.state?.isTeacher == true
                 ? 'New response to ${item.title} (${item.responseCount} participants)'
@@ -550,12 +606,16 @@ class _RealtimeRoomEventOverlayState extends State<RealtimeRoomEventOverlay> {
             : null;
         _show(
           timer == null
-              ? '课堂倒计时已停止'
+              ? '$_sceneZh倒计时已停止'
               : previous == null
-              ? '课堂倒计时已开始：${timer.title}'
-              : '课堂倒计时已更新：${timer.title}',
+              ? '$_sceneZh倒计时已开始：${timer.title}'
+              : '$_sceneZh倒计时已更新：${timer.title}',
           timer == null
-              ? 'Classroom timer stopped'
+              ? '${_isLesson
+                    ? 'Classroom'
+                    : _isLive
+                    ? 'Live'
+                    : 'Meeting'} timer stopped'
               : previous == null
               ? 'Timer started: ${timer.title}'
               : 'Timer updated: ${timer.title}',
@@ -569,18 +629,22 @@ class _RealtimeRoomEventOverlayState extends State<RealtimeRoomEventOverlay> {
             .firstOrNull;
         if (note != null) {
           final labelZh = note.isMinutes
-              ? '课堂纪要'
+              ? '$_sceneZh纪要'
               : note.kind == ClassroomNoteKind.chapter
-              ? '课堂章节'
-              : '课堂笔记';
+              ? '$_sceneZh章节'
+              : '$_sceneZh笔记';
           final labelEn = note.isMinutes
-              ? 'Lesson minutes'
+              ? (_isLesson
+                    ? 'Lesson minutes'
+                    : _isLive
+                    ? 'Live minutes'
+                    : 'Meeting minutes')
               : note.kind == ClassroomNoteKind.chapter
-              ? 'Lesson chapter'
-              : 'Lesson note';
+              ? (_isLesson ? 'Lesson chapter' : 'Chapter')
+              : (_isLesson ? 'Lesson note' : 'Note');
           final updated = notice.kind == ClassroomNotificationKind.noteUpdated;
           _show(
-            updated ? '$labelZh 已更新' : '老师发布了$labelZh',
+            updated ? '$labelZh 已更新' : '$_leaderZh发布了$labelZh',
             updated ? '$labelEn updated' : '$labelEn published',
             tab: 1,
             dedupeKey: 'note:${notice.itemId}:${notice.revision}',
@@ -588,8 +652,8 @@ class _RealtimeRoomEventOverlayState extends State<RealtimeRoomEventOverlay> {
         }
       case ClassroomNotificationKind.noteRemoved:
         _show(
-          '公开课堂记录已撤回',
-          'A shared classroom record was withdrawn',
+          '公开$_sceneZh记录已撤回',
+          'A shared $_sceneEn record was withdrawn',
           tab: 1,
           dedupeKey: 'note-removed:${notice.itemId}:${notice.revision}',
         );
@@ -640,7 +704,7 @@ class _RealtimeRoomEventOverlayState extends State<RealtimeRoomEventOverlay> {
                         size: 17,
                       ),
                       label: Text(
-                        (zh ? '课堂消息' : 'Classroom messages') +
+                        (zh ? '$_sceneZh消息' : _messagesEn) +
                             (_unread > 0 ? ' ($_unread)' : ''),
                       ),
                       onPressed: () => unawaited(_openCenter()),
@@ -814,11 +878,14 @@ class _RealtimeRoomEventOverlayState extends State<RealtimeRoomEventOverlay> {
 class _ClassroomEventCenter extends StatelessWidget {
   const _ClassroomEventCenter({
     required this.classroom,
+    required this.sceneZh,
+    required this.messagesEn,
     required this.history,
     required this.initialTab,
     this.activityId,
   });
   final ClassroomSession classroom;
+  final String sceneZh, messagesEn;
   final ValueListenable<List<_RoomToast>> history;
   final int initialTab;
   final String? activityId;
@@ -837,7 +904,7 @@ class _ClassroomEventCenter extends StatelessWidget {
         child: Column(
           children: [
             ListTile(
-              title: Text(zh ? '课堂消息中心' : 'Classroom messages'),
+              title: Text(zh ? '$sceneZh消息中心' : messagesEn),
               trailing: IconButton(
                 tooltip: zh ? '关闭' : 'Close',
                 icon: const Icon(Icons.close),
@@ -852,7 +919,7 @@ class _ClassroomEventCenter extends StatelessWidget {
                   ? TabAlignment.start
                   : TabAlignment.fill,
               tabs: [
-                Tab(text: zh ? '课堂工具' : 'Tools'),
+                Tab(text: zh ? '$sceneZh工具' : 'Tools'),
                 Tab(text: zh ? '公开记录' : 'Shared notes'),
                 Tab(text: zh ? '近期事件' : 'Recent events'),
               ],
@@ -891,7 +958,13 @@ class _ClassroomEventCenter extends StatelessWidget {
                                 children: [
                                   Text(
                                     note.isMinutes
-                                        ? (zh ? '课堂纪要' : 'Lesson minutes')
+                                        ? (zh
+                                              ? '$sceneZh纪要'
+                                              : sceneZh == '课堂'
+                                              ? 'Lesson minutes'
+                                              : sceneZh == '直播'
+                                              ? 'Live minutes'
+                                              : 'Meeting minutes')
                                         : note.kind == ClassroomNoteKind.chapter
                                         ? (zh ? '章节' : 'Chapter')
                                         : (zh ? '笔记' : 'Note'),

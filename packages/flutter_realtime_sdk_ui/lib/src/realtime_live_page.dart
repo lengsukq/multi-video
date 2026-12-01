@@ -489,6 +489,7 @@ class _RealtimeLivePageState extends State<RealtimeLivePage> {
                               const RealtimeLiveCohostNotice(),
                             RealtimeRoomEventOverlay(
                               room: widget.room,
+                              roomMode: MediaRoomMode.broadcast,
                               showClassroom: false,
                               showTeachingTools: widget.showTeachingTools,
                               messageCenter: _messageCenter,
