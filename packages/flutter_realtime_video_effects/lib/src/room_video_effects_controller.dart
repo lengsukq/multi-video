@@ -399,17 +399,29 @@ class RoomVideoEffectsController
     _processedVideoSource = null;
     if (source == null) return;
     final active = media.session;
-    try {
-      final ProcessedVideoSink? sink = active is ProcessedVideoSink
-          ? active as ProcessedVideoSink
-          : null;
-      if (sink != null) {
-        await sink.detachProcessedVideoSource();
-      }
-    } finally {
-      await _videoEffectsBridge.disposeSource(source);
-      _processedBackgroundEffect = const MediaBackgroundEffect.none();
+    final cleanup = Cleanup();
+    if (active is InteractiveMediaSession &&
+        active.state.isActive &&
+        active.snapshot.localVideoEnabled) {
+      await cleanup.run('video.unpublish', () => active.setVideoEnabled(false));
     }
+    // Stop the capture before handing the provider back its own camera.
+    await cleanup.run(
+      'video.capture.stop',
+      () => _videoEffectsBridge.setEnabled(source, false),
+    );
+    if (active is ProcessedVideoSink) {
+      await cleanup.run(
+        'video.sink.detach',
+        (active as ProcessedVideoSink).detachProcessedVideoSource,
+      );
+    }
+    await cleanup.run(
+      'video.source.dispose',
+      () => _videoEffectsBridge.disposeSource(source),
+    );
+    _processedBackgroundEffect = const MediaBackgroundEffect.none();
+    cleanup.finish(domain: 'videoEffects');
   }
 
   @override

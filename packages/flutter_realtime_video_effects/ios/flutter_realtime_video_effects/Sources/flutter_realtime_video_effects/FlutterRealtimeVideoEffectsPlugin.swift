@@ -34,6 +34,8 @@ private final class IOSVideoEffectsSource: NSObject,
   private var currentPixelBuffer: CVPixelBuffer?
   private var outputPixelBufferPool: CVPixelBufferPool?
   private var outputPoolSize = CGSize.zero
+  private var deliveredFrames = 0
+  private var droppedFrames = 0
   private var currentInput: AVCaptureDeviceInput?
   private var videoOutput: AVCaptureVideoDataOutput?
   private var cameraDeviceId: String?
@@ -153,6 +155,7 @@ private final class IOSVideoEffectsSource: NSObject,
 
   func setEnabled(_ enabled: Bool) throws {
     try captureQueue.sync {
+      guard !disposed else { throw VideoEffectsError.sourceDisposed }
       if enabled && processingFailed { throw VideoEffectsError.processingFailed }
       self.enabled = enabled
       if enabled, videoOutput != nil, !session.isRunning { session.startRunning() }
@@ -163,6 +166,7 @@ private final class IOSVideoEffectsSource: NSObject,
 
   func selectCamera(_ deviceId: String?) throws {
     try captureQueue.sync {
+      guard !disposed else { throw VideoEffectsError.sourceDisposed }
       let previousId = cameraDeviceId
       cameraDeviceId = deviceId
       do { try replaceCameraInput() } catch {
@@ -273,9 +277,14 @@ private final class IOSVideoEffectsSource: NSObject,
 
     let timestamp = CMSampleBufferGetPresentationTimeStamp(sampleBuffer)
     if effectType == "none" {
-      // Flutter and provider sinks retain the camera buffer for their lifetime.
-      // Raw preview needs no Core Image render or second pixel-buffer allocation.
-      publishFrame(inputBuffer, timestamp: timestamp)
+      // Never pass a capture-owned buffer to Flutter or provider sinks.
+      // Their asynchronous consumers can retain it beyond this callback,
+      // starving AVFoundation's finite capture buffer pool.
+      guard let copy = copyCameraBuffer(inputBuffer) else {
+        recordDroppedFrame("preview buffer unavailable")
+        return
+      }
+      publishFrame(copy, timestamp: timestamp)
       return
     }
     let original = CIImage(cvPixelBuffer: inputBuffer)
@@ -350,7 +359,52 @@ private final class IOSVideoEffectsSource: NSObject,
     publishFrame(outputBuffer, timestamp: timestamp)
   }
 
+  func captureOutput(
+    _ output: AVCaptureOutput,
+    didDrop sampleBuffer: CMSampleBuffer,
+    from connection: AVCaptureConnection
+  ) {
+    let reason = CMGetAttachment(sampleBuffer, key: kCMSampleBufferAttachmentKey_DroppedFrameReason, attachmentModeOut: nil)
+    recordDroppedFrame(String(describing: reason))
+  }
+
+  private func recordDroppedFrame(_ reason: String) {
+    droppedFrames += 1
+    if droppedFrames == 1 || droppedFrames % 120 == 0 {
+      NSLog("[videoEffects/iOS] camera dropped frames=%d reason=%@", droppedFrames, reason)
+    }
+  }
+
+  private func copyCameraBuffer(_ input: CVPixelBuffer) -> CVPixelBuffer? {
+    let width = CVPixelBufferGetWidth(input)
+    let height = CVPixelBufferGetHeight(input)
+    guard CVPixelBufferGetPixelFormatType(input) == kCVPixelFormatType_32BGRA,
+          let copy = makeOutputPixelBuffer(width: width, height: height, limit: 6)
+    else { return nil }
+    guard CVPixelBufferLockBaseAddress(input, .readOnly) == kCVReturnSuccess else { return nil }
+    defer { CVPixelBufferUnlockBaseAddress(input, .readOnly) }
+    guard CVPixelBufferLockBaseAddress(copy, []) == kCVReturnSuccess else { return nil }
+    defer { CVPixelBufferUnlockBaseAddress(copy, []) }
+    guard let source = CVPixelBufferGetBaseAddress(input),
+          let destination = CVPixelBufferGetBaseAddress(copy) else { return nil }
+    let sourceStride = CVPixelBufferGetBytesPerRow(input)
+    let destinationStride = CVPixelBufferGetBytesPerRow(copy)
+    let rowBytes = width * 4
+    guard sourceStride >= rowBytes, destinationStride >= rowBytes else { return nil }
+    for row in 0..<height {
+      memcpy(destination.advanced(by: row * destinationStride),
+             source.advanced(by: row * sourceStride), rowBytes)
+    }
+    CVBufferPropagateAttachments(input, copy)
+    return copy
+  }
+
   private func publishFrame(_ buffer: CVPixelBuffer, timestamp: CMTime) {
+    deliveredFrames += 1
+    if deliveredFrames == 1 || deliveredFrames % 300 == 0 {
+      NSLog("[videoEffects/iOS] camera frames=%d size=%dx%d", deliveredFrames,
+            CVPixelBufferGetWidth(buffer), CVPixelBufferGetHeight(buffer))
+    }
     frameLock.lock()
     currentPixelBuffer = buffer
     frameLock.unlock()
@@ -434,7 +488,8 @@ private final class IOSVideoEffectsSource: NSObject,
 
   private func makeOutputPixelBuffer(
     width: Int,
-    height: Int
+    height: Int,
+    limit: Int? = nil
   ) -> CVPixelBuffer? {
     let size = CGSize(width: width, height: height)
     if outputPixelBufferPool == nil || outputPoolSize != size {
@@ -461,11 +516,16 @@ private final class IOSVideoEffectsSource: NSObject,
     var buffer: CVPixelBuffer?
     // Buffers return to the pool after Flutter and all provider sinks release
     // them; never overwrite a buffer that is still being displayed or encoded.
-    let status = CVPixelBufferPoolCreatePixelBuffer(
-      kCFAllocatorDefault,
-      pool,
-      &buffer
-    )
+    let status: CVReturn
+    if let limit {
+      status = CVPixelBufferPoolCreatePixelBufferWithAuxAttributes(
+        kCFAllocatorDefault, pool,
+        [kCVPixelBufferPoolAllocationThresholdKey: limit] as CFDictionary,
+        &buffer
+      )
+    } else {
+      status = CVPixelBufferPoolCreatePixelBuffer(kCFAllocatorDefault, pool, &buffer)
+    }
     return status == kCVReturnSuccess ? buffer : nil
   }
 
@@ -493,8 +553,12 @@ private final class IOSVideoEffectsSource: NSObject,
       FlutterRealtimeProcessedVideoFrameHub.clear(sourceId)
       videoOutput?.setSampleBufferDelegate(nil, queue: nil)
       if session.isRunning { session.stopRunning() }
+      session.beginConfiguration()
       session.inputs.forEach(session.removeInput)
       session.outputs.forEach(session.removeOutput)
+      session.commitConfiguration()
+      currentInput = nil
+      videoOutput = nil
     }
     frameLock.lock()
     currentPixelBuffer = nil

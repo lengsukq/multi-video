@@ -123,6 +123,7 @@ class RealtimePreJoinController extends ChangeNotifier {
     int generation,
   ) async {
     if (check.role == MediaRole.viewer || check.providerId == null) return;
+    if (!_owner.canBind) return;
     try {
       final preview = await openPreview(check.providerId!, check.role);
       if (!_valid(generation)) {

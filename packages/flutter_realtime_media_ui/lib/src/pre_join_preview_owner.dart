@@ -11,6 +11,11 @@ class PreJoinPreviewOwner {
   StreamSubscription<RealtimeException>? _failures;
   Future<void>? _releaseFuture;
   Future<void>? _disposeFuture;
+  bool get canBind =>
+      _disposeFuture == null &&
+      _session == null &&
+      _failures == null &&
+      _releaseFuture == null;
 
   MediaLocalPreviewSession? get session => _session;
 
@@ -48,11 +53,12 @@ class PreJoinPreviewOwner {
     final releasing = _releaseAssets(failures, preview);
     _releaseFuture = releasing;
     // Concurrent callers must observe the same release completion before a
-    // replacement preview can be bound; failures still reach their caller.
+    // replacement preview can be bound. Retain a failed release so retry
+    // cannot start another capture when the old hardware owner is unknown.
     unawaited(
       releasing.then<void>(
         (_) => _releaseFuture = null,
-        onError: (Object _, StackTrace __) => _releaseFuture = null,
+        onError: (Object _, StackTrace __) {},
       ),
     );
     return releasing;

@@ -9,6 +9,21 @@ import 'package:flutter_realtime_media_ui/src/pre_join_preview_owner.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('failed preview release blocks replacement capture', () async {
+    final owner = PreJoinPreviewOwner();
+    final preview = _DelayedDisposePreview(
+      Future<void>.error(StateError('camera release failed')),
+    );
+    owner.bind(preview, onFailure: (_) {});
+    await expectLater(owner.release(), throwsA(anything));
+    expect(owner.canBind, isFalse);
+    await expectLater(owner.release(), throwsA(anything));
+    expect(preview.disposeCalls, 1);
+    expect(
+      () => owner.bind(_FakeLocalPreview(), onFailure: (_) {}),
+      throwsStateError,
+    );
+  });
   test(
     'preview owner releases camera exactly once across duplicate exits',
     () async {
