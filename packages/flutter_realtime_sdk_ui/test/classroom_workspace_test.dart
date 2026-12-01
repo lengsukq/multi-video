@@ -6,6 +6,88 @@ import 'package:flutter_realtime_sdk_ui/src/classroom_sidebar_visuals.dart';
 
 /// One raise-hand entry per role and a teacher queue that actually opens.
 void main() {
+  for (final mode in [null, 'meeting', 'broadcast']) {
+    for (final size in [const Size(390, 844), const Size(1280, 850)]) {
+      testWidgets(
+        'teaching action dot reacts to answers and closure in $mode at ${size.width}',
+        (tester) async {
+          await tester.binding.setSurfaceSize(size);
+          addTearDown(() => tester.binding.setSurfaceSize(null));
+          final repository = _ActivityRepository(teacher: false);
+          final room = await _room(tester, repository, mode: mode);
+          addTearDown(room.dispose);
+          final session = room.teachingTools! as ClassroomSession;
+          await tester.pumpWidget(
+            MaterialApp(home: RealtimeRoomView(room: room)),
+          );
+          await tester.pumpAndSettle();
+          final dot = find.byKey(
+            const ValueKey('room-rail-action-required-dot'),
+          );
+          expect(dot, findsNothing);
+          ClassroomActivity activity(
+            String id, {
+            int? answer,
+            bool closed = false,
+          }) => ClassroomActivity(
+            id: id,
+            kind: id == 'quiz'
+                ? ClassroomActivityKind.quiz
+                : ClassroomActivityKind.poll,
+            title: id,
+            options: const ['A', 'B'],
+            closed: closed,
+            selfAnswer: answer,
+          );
+          Future<void> refresh(List<ClassroomActivity> activities) async {
+            repository.activities
+              ..clear()
+              ..addAll(activities);
+            repository.revision++;
+            await session.refresh();
+            await tester.pumpAndSettle();
+          }
+
+          await refresh([activity('quiz'), activity('poll')]);
+          expect(dot, findsOneWidget);
+          await refresh([activity('quiz', answer: 0), activity('poll')]);
+          expect(dot, findsOneWidget);
+          await refresh([
+            activity('quiz', answer: 0),
+            activity('poll', closed: true),
+          ]);
+          expect(dot, findsNothing);
+          await tester.pumpWidget(const SizedBox.shrink());
+          await tester.runAsync(room.dispose);
+        },
+      );
+    }
+  }
+
+  testWidgets('teacher does not receive student answer reminder', (
+    tester,
+  ) async {
+    final repository = _ActivityRepository(teacher: true);
+    repository.activities.add(
+      ClassroomActivity(
+        id: 'quiz',
+        kind: ClassroomActivityKind.quiz,
+        title: 'Quiz',
+        options: const ['A', 'B'],
+        closed: false,
+      ),
+    );
+    final room = await _room(tester, repository);
+    addTearDown(room.dispose);
+    await tester.pumpWidget(MaterialApp(home: RealtimeRoomView(room: room)));
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('room-rail-action-required-dot')),
+      findsNothing,
+    );
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets(
     'host teaching tool configuration applies to workspaces and message center',
     (tester) async {
