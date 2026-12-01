@@ -9,6 +9,7 @@ class LiveKitJoinInfo extends MediaJoinInfo {
     required this.url,
     required this.token,
     required this.identity,
+    this.dynamicLivePermissions = false,
     super.displayName,
     super.avatarUrl,
   }) : super(
@@ -17,6 +18,7 @@ class LiveKitJoinInfo extends MediaJoinInfo {
            'url': url,
            'token': token,
            'identity': identity,
+           'dynamicLivePermissions': dynamicLivePermissions,
          },
        );
 
@@ -25,6 +27,7 @@ class LiveKitJoinInfo extends MediaJoinInfo {
   final String url;
   final String token;
   final String identity;
+  final bool dynamicLivePermissions;
 
   /// Parses the `livekit` provider block from `MEDIA_BACKEND_CONTRACT.md`.
   factory LiveKitJoinInfo.fromBackendResponse(Map<String, dynamic> json) {
@@ -99,6 +102,9 @@ class LiveKitJoinInfo extends MediaJoinInfo {
       url: url,
       token: token,
       identity: identity,
+      dynamicLivePermissions:
+          json['roomMode'] == 'broadcast' &&
+          livekit['dynamicLivePermissions'] == true,
       displayName: displayName,
       avatarUrl: json['avatarUrl']?.toString(),
     );

@@ -230,13 +230,13 @@ abstract class _ArtcMediaSession
             ? joinInfo.userId
             : joinInfo.displayName,
         isLocal: true,
-        isMuted: role != MediaRole.viewer,
+        isMuted: true,
       );
       _setSnapshot(
         _snapshot.copyWith(
           participants: [local],
           localParticipantId: joinInfo.userId,
-          localMuted: role != MediaRole.viewer,
+          localMuted: true,
           localVideoEnabled: false,
           localScreenShareEnabled: false,
           capabilities: capabilities,

@@ -8,6 +8,14 @@ import 'package:flutter_realtime_media_trtc/flutter_realtime_media_trtc.dart';
 import 'package:flutter_realtime_media_trtc/src/trtc_engine.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+class _CohostPresence extends Fake
+    implements MediaRoomPresence, MediaRoomManagement {
+  @override
+  Future<void> heartbeat(String roomCode, {String? participantId}) async {}
+  @override
+  Future<void> leave(String roomCode, {String? participantId}) async {}
+}
+
 TrtcJoinInfo joinInfo({MediaRole role = MediaRole.participant}) => TrtcJoinInfo(
   roomCode: '482913',
   participantId: 'u-person1',
@@ -23,6 +31,66 @@ TrtcJoinInfo joinInfo({MediaRole role = MediaRole.participant}) => TrtcJoinInfo(
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  for (final platform in [
+    TargetPlatform.android,
+    TargetPlatform.iOS,
+    TargetPlatform.macOS,
+    TargetPlatform.windows,
+  ]) {
+    test(
+      '$platform Trtc cohost reconnect preserves live scene and room identity',
+      () async {
+        debugDefaultTargetPlatformOverride = platform;
+        addTearDown(() => debugDefaultTargetPlatformOverride = null);
+        final factory = TrtcSessionFactory(
+          engineFactory: () async => _FakeTrtcEngine(),
+        );
+        TrtcJoinInfo credentials(MediaRole role) => TrtcJoinInfo(
+          roomCode: '482913',
+          participantId: 'u-person1',
+          role: role,
+          displayName: 'Person 1',
+          sdkAppId: 1400000000,
+          strRoomId: 'media-482913',
+          userId: 'u-person1',
+          userSig: 'user-sig',
+          privateMapKey: role.wireName,
+          expiresAtMs: DateTime.now().millisecondsSinceEpoch + 600000,
+          roomScene: TrtcRoomScene.live,
+        );
+        final initial = credentials(MediaRole.viewer);
+        final viewer = factory.createSession(initial);
+        await viewer.join(initial);
+        final roles = <MediaRole>[];
+        final room = MediaRoomSession.attach(
+          roomCode: initial.roomCode,
+          participantId: initial.participantId,
+          session: viewer,
+          presence: _CohostPresence(),
+          management: _CohostPresence(),
+          heartbeatInterval: Duration.zero,
+          backendMetadata: const {'roomMode': 'broadcast'},
+          roleReconnect: (role) async {
+            final next = credentials(role);
+            expect(next.scene, TrtcRoomScene.live);
+            roles.add(role);
+            return MediaRoleConnection(factory.createSession(next), next);
+          },
+        );
+        addTearDown(room.dispose);
+        await room.switchRole(MediaRole.participant);
+        expect(room.role, MediaRole.participant);
+        expect(room.participantId, initial.participantId);
+        expect(room.snapshot.localMuted, isTrue);
+        expect(room.snapshot.localVideoEnabled, isFalse);
+        expect(room.snapshot.capabilities.canPublishAudio, isTrue);
+        await room.switchRole(MediaRole.viewer);
+        expect(room.role, MediaRole.viewer);
+        expect(room.snapshot.capabilities.canPublishAudio, isFalse);
+        expect(roles, [MediaRole.participant, MediaRole.viewer]);
+      },
+    );
+  }
   for (final platform in [TargetPlatform.windows, TargetPlatform.macOS]) {
     test(
       'TRTC $platform selects desktop window instead of the primary screen',

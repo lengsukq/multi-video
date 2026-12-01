@@ -10,6 +10,9 @@ class LiveKitInteractiveSession extends LiveKitMediaSessionBase
   }) : assert(role != MediaRole.viewer),
        super(capabilities: _capabilitiesForRole(role));
 
+  LiveKitInteractiveSession._cohost({required super.role, super.roomFactory})
+    : super(capabilities: _capabilitiesForRole(role));
+
   @override
   bool supportsProcessedVideoSource(ProcessedVideoSource source) =>
       _publishing.supportsProcessedVideoSource(source);

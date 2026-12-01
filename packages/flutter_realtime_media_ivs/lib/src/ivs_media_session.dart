@@ -32,6 +32,7 @@ abstract class _IvsMediaSession
         ProcessedVideoSink,
         MediaDeviceController,
         MediaRoleSwitchable,
+        MediaRoleSwitchAvailability,
         MediaAuxiliaryTokenConsumer {
   _IvsMediaSession({required this.role, required this.engineFactory})
     : _snapshot = MediaSnapshot(role: role);
@@ -126,6 +127,10 @@ abstract class _IvsMediaSession
   @override
   void setRoleChangeCallback(MediaRoleChangeCallback? callback) =>
       _credentials.setRoleChangeCallback(callback);
+  @override
+  bool get supportsRoleSwitch =>
+      _joinInfo?.tokenExchangeSupported == true &&
+      _credentials._roleChangeCallback != null;
   @override
   void setAuxiliaryTokenCallback(MediaAuxiliaryTokenCallback? callback) =>
       _publishing.setAuxiliaryTokenCallback(callback);

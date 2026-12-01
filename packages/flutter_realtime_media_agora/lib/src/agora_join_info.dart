@@ -10,6 +10,7 @@ class AgoraJoinInfo extends MediaJoinInfo {
     required this.channelName,
     required this.token,
     required this.uid,
+    this.dynamicLiveRoles = false,
     super.displayName,
     super.avatarUrl,
   }) : super(
@@ -19,6 +20,7 @@ class AgoraJoinInfo extends MediaJoinInfo {
            'channelName': channelName,
            'token': token,
            'uid': uid,
+           'dynamicLiveRoles': dynamicLiveRoles,
          },
        );
 
@@ -28,6 +30,7 @@ class AgoraJoinInfo extends MediaJoinInfo {
   final String channelName;
   final String token;
   final int uid;
+  final bool dynamicLiveRoles;
 
   factory AgoraJoinInfo.fromBackendResponse(Map<String, dynamic> json) {
     final provider = json['provider']?.toString().trim().toLowerCase();
@@ -107,6 +110,8 @@ class AgoraJoinInfo extends MediaJoinInfo {
       channelName: channelName,
       token: token,
       uid: uid,
+      dynamicLiveRoles:
+          json['roomMode'] == 'broadcast' && agora['dynamicLiveRoles'] == true,
       displayName: displayName,
       avatarUrl: json['avatarUrl']?.toString(),
     );

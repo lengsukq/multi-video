@@ -217,7 +217,10 @@ class MediaRoomSession implements MediaBackgroundEffectsController {
       );
     }
     final reconnect = _roleReconnect;
-    if (reconnect != null) {
+    if (reconnect != null &&
+        (active is! MediaRoleSwitchable ||
+            active is! MediaRoleSwitchAvailability ||
+            !(active as MediaRoleSwitchAvailability).supportsRoleSwitch)) {
       await _reconnectForRole(active, targetRole, reconnect);
       return;
     }

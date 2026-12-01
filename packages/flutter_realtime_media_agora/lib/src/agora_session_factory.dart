@@ -5,7 +5,8 @@ import 'agora_join_info.dart';
 import 'agora_media_session.dart';
 
 /// Registers Agora as a provider for MediaClient.
-class AgoraSessionFactory implements MediaSessionFactory, MediaRoleReconnectFactory {
+class AgoraSessionFactory
+    implements MediaSessionFactory, MediaRoleReconnectFactory {
   const AgoraSessionFactory({this.engineFactory});
   final agora.RtcEngine Function()? engineFactory;
 
@@ -34,6 +35,9 @@ class AgoraSessionFactory implements MediaSessionFactory, MediaRoleReconnectFact
         message: 'AgoraSessionFactory requires AgoraJoinInfo.',
         providerId: AgoraJoinInfo.providerIdValue,
       );
+    }
+    if (joinInfo.dynamicLiveRoles && joinInfo.role != MediaRole.host) {
+      return AgoraCohostSession(joinInfo.role, engineFactory: engineFactory);
     }
     return switch (joinInfo.role) {
       MediaRole.participant => AgoraInteractiveSession(

@@ -43,6 +43,12 @@ class _IvsCredentialRefresh {
   Future<MediaSession> switchRole(MediaRole targetRole) async {
     _session._requireActive();
     if (targetRole == _session.role) return _session;
+    if (!_session.supportsRoleSwitch) {
+      throw _session._error(
+        RealtimeErrorCode.unsupportedFeature,
+        'IVS API-issued tokens require a media reconnect, not token exchange.',
+      );
+    }
     final callback = _roleChangeCallback;
     if (callback == null) {
       throw _session._error(
@@ -159,6 +165,9 @@ class _IvsCredentialRefresh {
         refreshed.roomCode != current.roomCode ||
         refreshed.participantId != current.participantId ||
         refreshed.stageArn != current.stageArn ||
+        (current.tokenExchangeSupported &&
+            (!refreshed.tokenExchangeSupported ||
+                refreshed.tokenParticipantId != current.tokenParticipantId)) ||
         refreshed.role != targetRole) {
       throw _session._error(
         RealtimeErrorCode.invalidArgument,
@@ -172,6 +181,7 @@ class _IvsCredentialRefresh {
     _refreshTimer?.cancel();
     final info = _session._joinInfo;
     if (info == null ||
+        !info.tokenExchangeSupported ||
         _refreshCallback == null ||
         _session._state != MediaSessionState.connected) {
       return;

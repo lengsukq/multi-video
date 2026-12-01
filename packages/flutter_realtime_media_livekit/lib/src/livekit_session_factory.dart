@@ -10,7 +10,9 @@ typedef LiveKitDeviceCountLoader = Future<int> Function();
 
 /// Registers LiveKit as a provider for [MediaClient].
 class LiveKitSessionFactory
-    implements MediaSessionFactory, MediaRoleReconnectFactory,
+    implements
+        MediaSessionFactory,
+        MediaRoleReconnectFactory,
         MediaPreJoinProbe,
         MediaLocalPreviewFactory {
   const LiveKitSessionFactory({
@@ -51,6 +53,12 @@ class LiveKitSessionFactory
         code: RealtimeErrorCode.invalidArgument,
         message: 'LiveKitSessionFactory requires LiveKitJoinInfo.',
         providerId: LiveKitJoinInfo.providerIdValue,
+      );
+    }
+    if (joinInfo.dynamicLivePermissions && joinInfo.role != MediaRole.host) {
+      return LiveKitCohostSession(
+        role: joinInfo.role,
+        roomFactory: roomFactory,
       );
     }
     return switch (joinInfo.role) {

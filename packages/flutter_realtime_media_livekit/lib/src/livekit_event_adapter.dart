@@ -19,6 +19,12 @@ class _LiveKitEventAdapter {
         reason: 'livekit.transportReconnecting',
       );
     });
+    listener.on<lk.ParticipantPermissionsUpdatedEvent>((_) {
+      final session = _session;
+      if (session is LiveKitCohostSession) {
+        session._refreshPermissionGate();
+      }
+    });
     listener.on<lk.RoomResumingEvent>((_) {
       _session._setState(
         MediaSessionState.reconnecting,

@@ -188,7 +188,8 @@ public final class FlutterRealtimeMediaArtcPlugin implements
             error(result, "invalid_join_info", "ARTC join data is missing or invalid.");
             return;
         }
-        if ("participant".equals(role) != "communication".equals(roomMode)) {
+        if (!("communication".equals(roomMode) || "interactiveLive".equals(roomMode))
+                || ("communication".equals(roomMode) && !"participant".equals(role))) {
             error(result, "invalid_join_info", "ARTC role does not match its channel mode.");
             return;
         }

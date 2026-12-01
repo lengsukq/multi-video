@@ -175,7 +175,8 @@ public final class FlutterRealtimeMediaArtcPlugin: NSObject, FlutterPlugin, Flut
         let roomMode = string(values, "roomMode")
         guard !appId.isEmpty, !channelId.isEmpty, !userId.isEmpty, !authInfo.isEmpty,
               ["participant", "host", "viewer"].contains(role),
-              (role == "participant") == (roomMode == "communication") else {
+              ["communication", "interactiveLive"].contains(roomMode),
+              roomMode != "communication" || role == "participant" else {
             fail(result, code: "invalid_join_info", message: "ARTC join data is invalid or the role does not match its channel mode.")
             return
         }

@@ -507,7 +507,11 @@ static NSString *ArtcNormalizeCameraLabel(NSString *label) {
   if (channelId.length == 0 || userId.length == 0 || authInfo.length == 0 ||
       !([role isEqualToString:@"participant"] ||
         [role isEqualToString:@"host"] ||
-        [role isEqualToString:@"viewer"])) {
+        [role isEqualToString:@"viewer"]) ||
+      !([roomMode isEqualToString:@"communication"] ||
+        [roomMode isEqualToString:@"interactiveLive"]) ||
+      ([roomMode isEqualToString:@"communication"] &&
+       ![role isEqualToString:@"participant"])) {
     result([FlutterError errorWithCode:@"invalid_join_info"
                                message:@"ARTC macOS join data is incomplete."
                                details:nil]);
@@ -533,8 +537,7 @@ static NSString *ArtcNormalizeCameraLabel(NSString *label) {
   self.viewer = [role isEqualToString:@"viewer"];
   self.localUserId = userId;
   self.localVideoEnabled = NO;
-  BOOL interactive = ![role isEqualToString:@"participant"] ||
-                     [roomMode isEqualToString:@"interactiveLive"];
+  BOOL interactive = [roomMode isEqualToString:@"interactiveLive"];
 
   int code = ArtcSendIntInteger(
       self.engine, NSSelectorFromString(@"setChannelProfile:"),

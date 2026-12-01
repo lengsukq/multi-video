@@ -120,6 +120,16 @@ class _ScreenEngine extends Fake implements agora.RtcEngine {
   ) async {
     updates++;
     mediaOptions.add(options);
+    if (options.token != null && options.clientRoleType != null) {
+      handler?.onClientRoleChanged?.call(
+        const agora.RtcConnection(channelId: 'channel', localUid: 123),
+        options.clientRoleType == agora.ClientRoleType.clientRoleBroadcaster
+            ? agora.ClientRoleType.clientRoleAudience
+            : agora.ClientRoleType.clientRoleBroadcaster,
+        options.clientRoleType!,
+        const agora.ClientRoleOptions(),
+      );
+    }
   }
 
   @override
@@ -178,6 +188,45 @@ void main() {
   tearDown(() {
     debugDefaultTargetPlatformOverride = null;
   });
+
+  test(
+    'dynamic Agora cohost changes role and token without joining again',
+    () async {
+      final engine = _ScreenEngine();
+      final factory = AgoraSessionFactory(engineFactory: () => engine);
+      AgoraJoinInfo info(MediaRole role) => AgoraJoinInfo(
+        roomCode: 'r-android',
+        participantId: '123',
+        role: role,
+        appId: 'app-id',
+        channelName: 'channel',
+        token: role.wireName,
+        uid: 123,
+        dynamicLiveRoles: true,
+      );
+      final session = factory.createSession(info(MediaRole.viewer));
+      await session.join(info(MediaRole.viewer));
+      addTearDown(session.dispose);
+      final switchable = session as MediaRoleSwitchable;
+      switchable.setRoleChangeCallback((role) async => info(role));
+      expect(session.capabilities.canPublishAudio, isFalse);
+      expect(
+        identical(await switchable.switchRole(MediaRole.participant), session),
+        isTrue,
+      );
+      expect(session.role, MediaRole.participant);
+      expect(session.capabilities.canPublishAudio, isTrue);
+      expect(session.snapshot.localMuted, isTrue);
+      expect(session.snapshot.localVideoEnabled, isFalse);
+      expect(engine.mediaOptions.last.token, 'participant');
+      expect(engine.mediaOptions.last.publishCameraTrack, isFalse);
+      expect(engine.mediaOptions.last.publishMicrophoneTrack, isFalse);
+      await switchable.switchRole(MediaRole.viewer);
+      expect(session.role, MediaRole.viewer);
+      expect(session.capabilities.canPublishAudio, isFalse);
+      expect(engine.mediaOptions.last.token, 'viewer');
+    },
+  );
 
   test('muting audio never restarts native capture or receiver', () async {
     final engine = _ScreenEngine();

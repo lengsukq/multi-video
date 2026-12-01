@@ -7,7 +7,11 @@ import 'ivs_engine.dart';
 import 'ivs_join_info.dart';
 import 'ivs_media_session.dart';
 
-class IvsSessionFactory implements MediaSessionFactory, MediaPreJoinProbe {
+class IvsSessionFactory
+    implements
+        MediaSessionFactory,
+        MediaPreJoinProbe,
+        MediaRoleReconnectFactory {
   const IvsSessionFactory({
     this.engineFactory = createNativeIvsEngine,
     this.deviceProbe = probeNativeIvsDevices,
@@ -19,6 +23,9 @@ class IvsSessionFactory implements MediaSessionFactory, MediaPreJoinProbe {
   final IvsDeviceProbe deviceProbe;
   final IvsAvailabilityProbe availabilityProbe;
   final AwsWindowsRuntimeDiagnostic? Function() windowsDiagnosticProbe;
+
+  @override
+  bool get supportsRoleReconnect => true;
 
   static AwsWindowsRuntimeDiagnostic? defaultWindowsIvsDiagnostic() =>
       AwsWindowsWebView2Runtime.ivs.lastDiagnostic;

@@ -27,6 +27,16 @@ class _AgoraEventAdapter {
         _failPendingJoin(error);
         _session._reportFailure(error);
       },
+      onClientRoleChanged: (connection, oldRole, newRole, options) {
+        final session = _session;
+        if (session is AgoraCohostSession) session._onRoleChanged(newRole);
+      },
+      onClientRoleChangeFailed: (connection, reason, currentRole) {
+        final session = _session;
+        if (session is AgoraCohostSession) {
+          session._onRoleChangeFailed(reason, currentRole);
+        }
+      },
       onJoinChannelSuccess: (connection, elapsed) {
         if (_session._disposed ||
             _session._joinCancelled ||

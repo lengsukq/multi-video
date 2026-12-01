@@ -23,6 +23,7 @@ part 'agora_interactive_session.dart';
 part 'agora_host_session.dart';
 
 part 'agora_viewer_session.dart';
+part 'agora_cohost_session.dart';
 
 part 'agora_capabilities.dart';
 
@@ -37,13 +38,16 @@ abstract class _AgoraMediaSession
         ProcessedVideoSink,
         MediaDeviceController,
         MediaScreenShareSourceSelector {
-  _AgoraMediaSession(this.role, {agora.RtcEngine Function()? engineFactory})
-    : _engineFactory = engineFactory ?? agora.createAgoraRtcEngine,
-      _capabilities = _capabilitiesForRole(role),
-      _snapshot = MediaSnapshot(
-        role: role,
-        capabilities: _capabilitiesForRole(role),
-      );
+  _AgoraMediaSession(
+    MediaRole role, {
+    agora.RtcEngine Function()? engineFactory,
+  }) : _role = role,
+       _engineFactory = engineFactory ?? agora.createAgoraRtcEngine,
+       _capabilities = _capabilitiesForRole(role),
+       _snapshot = MediaSnapshot(
+         role: role,
+         capabilities: _capabilitiesForRole(role),
+       );
   late final _failures = _AgoraFailures(providerId);
   late final _publishing = _AgoraPublishing(this);
   late final _data = _AgoraDataStream(this);
@@ -51,7 +55,8 @@ abstract class _AgoraMediaSession
   late final _eventAdapter = _AgoraEventAdapter(this);
 
   @override
-  final MediaRole role;
+  MediaRole get role => _role;
+  MediaRole _role;
 
   final StreamController<MediaSessionState> _stateController =
       StreamController<MediaSessionState>.broadcast();
@@ -62,7 +67,7 @@ abstract class _AgoraMediaSession
   final StreamController<MediaConnectionStats> _statsController =
       StreamController<MediaConnectionStats>.broadcast();
 
-  final MediaCapabilities _capabilities;
+  MediaCapabilities _capabilities;
   MediaSnapshot _snapshot;
   MediaSessionState _state = MediaSessionState.idle;
   final agora.RtcEngine Function() _engineFactory;
@@ -148,7 +153,8 @@ abstract class _AgoraMediaSession
   Future<void> selectAudioDeviceInternal(MediaAudioDevice device) =>
       _publishing.selectAudioDeviceInternal(device);
 
-  bool get _canPublish => role != MediaRole.viewer;
+  bool get _canPublish =>
+      role != MediaRole.viewer && _capabilities.canPublishAudio;
 
   @override
   Future<void> join(MediaJoinInfo joinInfo) =>

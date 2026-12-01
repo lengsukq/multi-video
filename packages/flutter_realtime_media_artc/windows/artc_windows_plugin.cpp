@@ -690,14 +690,17 @@ class ArtcWindowsPlugin final : public flutter::Plugin {
       const auto name = ArgString(args, "displayName");
       const auto role = ArgString(args, "role");
       const auto mode = ArgString(args, "roomMode");
-      if (auth.empty() || channel.empty() || local_uid_.empty()) {
+      if (auth.empty() || channel.empty() || local_uid_.empty() ||
+          (role != "participant" && role != "host" && role != "viewer") ||
+          (mode != "communication" && mode != "interactiveLive") ||
+          (mode == "communication" && role != "participant")) {
         Failure(std::move(result), "Missing ARTC join credentials", "invalid_argument");
         return;
       }
       auto code = engine_->SetChannelProfile(
           mode == "communication" ? AliRTCSdk::AliEngineCommunication
                                   : AliRTCSdk::AliEngineInteractiveLive);
-      if (code == 0) code = engine_->SetClientRole(
+      if (code == 0 && mode == "interactiveLive") code = engine_->SetClientRole(
           role == "viewer" ? AliRTCSdk::AliEngineClientRoleLive
                            : AliRTCSdk::AliEngineClientRoleInteractive);
       // Pre-join is muted for every role. Setting the client role alone is

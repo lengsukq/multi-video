@@ -80,6 +80,7 @@ Map<String, dynamic> _joinJson({
   String token = 'token-1',
   String tokenParticipantId = 'aws-participant-1',
   int? expiresAtMs,
+  bool tokenExchangeSupported = true,
 }) => {
   'provider': 'ivs',
   'roomCode': '123456',
@@ -90,6 +91,7 @@ Map<String, dynamic> _joinJson({
     'stageArn': 'arn:aws:ivs:us-west-2:123456789012:stage/demo',
     'token': token,
     'tokenParticipantId': tokenParticipantId,
+    'tokenExchangeSupported': tokenExchangeSupported,
     'capabilities': role == MediaRole.viewer
         ? ['SUBSCRIBE']
         : ['PUBLISH', 'SUBSCRIBE'],
@@ -102,6 +104,45 @@ Map<String, dynamic> _joinJson({
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  test(
+    'API-issued tokens do not attempt an unsupported token exchange',
+    () async {
+      final engine = _FakeIvsEngine();
+      final factory = IvsSessionFactory(engineFactory: () async => engine);
+      final info = factory.parseJoinInfo(
+        _joinJson(
+          role: MediaRole.viewer,
+          tokenExchangeSupported: false,
+          expiresAtMs: DateTime.now()
+              .add(const Duration(milliseconds: 20))
+              .millisecondsSinceEpoch,
+        ),
+      );
+      final session = factory.createSession(info);
+      final switchable = session as MediaRoleSwitchable;
+      switchable.setRoleChangeCallback(
+        (role) async => factory.parseJoinInfo(
+          _joinJson(role: role, tokenExchangeSupported: false),
+        ),
+      );
+      (session as MediaCredentialRefreshable).setCredentialRefreshCallback(
+        (_) async => info,
+      );
+      await session.join(info);
+      expect(
+        (session as MediaRoleSwitchAvailability).supportsRoleSwitch,
+        isFalse,
+      );
+      expect(factory.supportsRoleReconnect, isTrue);
+      await expectLater(
+        switchable.switchRole(MediaRole.participant),
+        throwsA(isA<RealtimeException>()),
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 80));
+      expect(engine.calls, isNot(contains('exchangeToken')));
+      await session.dispose();
+    },
+  );
   test(
     'IVS provider network cannot be pre-probed without token and must not block live entry',
     () async {
@@ -688,9 +729,7 @@ void main() {
     final session = factory.createSession(initial);
     final refreshable = session as MediaCredentialRefreshable;
     refreshable.setCredentialRefreshCallback((current) async {
-      return IvsJoinInfo.fromJson(
-        _joinJson(token: 'token-2', tokenParticipantId: 'aws-participant-2'),
-      );
+      return IvsJoinInfo.fromJson(_joinJson(token: 'token-2'));
     });
 
     await session.join(initial);

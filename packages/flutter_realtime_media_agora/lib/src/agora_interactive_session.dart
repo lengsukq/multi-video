@@ -4,6 +4,8 @@ class AgoraInteractiveSession extends _AgoraMediaSession
     implements InteractiveMediaSession {
   AgoraInteractiveSession({super.engineFactory}) : super(MediaRole.participant);
 
+  AgoraInteractiveSession._cohost(super.role, {super.engineFactory});
+
   @override
   Future<void> setMuted(bool muted) => _publishing.setMutedInternal(muted);
 

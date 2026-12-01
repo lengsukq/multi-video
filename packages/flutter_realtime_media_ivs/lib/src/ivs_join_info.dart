@@ -14,6 +14,7 @@ class IvsJoinInfo extends MediaJoinInfo {
     required this.expiresAtMs,
     this.region,
     this.auxiliaryScreenToken = false,
+    this.tokenExchangeSupported = false,
   }) : super(
          providerId: providerIdValue,
          payload: {
@@ -22,6 +23,7 @@ class IvsJoinInfo extends MediaJoinInfo {
            'tokenParticipantId': tokenParticipantId,
            'capabilities': capabilities,
            'expiresAtMs': expiresAtMs,
+           'tokenExchangeSupported': tokenExchangeSupported,
            if (region != null) 'region': region,
          },
        );
@@ -35,6 +37,7 @@ class IvsJoinInfo extends MediaJoinInfo {
   final int expiresAtMs;
   final String? region;
   final bool auxiliaryScreenToken;
+  final bool tokenExchangeSupported;
 
   bool get canPublish => capabilities.contains('PUBLISH');
   bool get canSubscribe => capabilities.contains('SUBSCRIBE');
@@ -137,6 +140,7 @@ class IvsJoinInfo extends MediaJoinInfo {
       capabilities: capabilities,
       expiresAtMs: expiresAtMs,
       region: ivs['region']?.toString(),
+      tokenExchangeSupported: ivs['tokenExchangeSupported'] == true,
       auxiliaryScreenToken:
           ivs['auxiliaryScreenToken'] == true ||
           json['auxiliaryScreenToken'] == true,

@@ -34,6 +34,7 @@ part 'livekit_interactive_session.dart';
 part 'livekit_host_session.dart';
 
 part 'livekit_viewer_session.dart';
+part 'livekit_cohost_session.dart';
 
 part 'livekit_screen_share.dart';
 
@@ -56,7 +57,7 @@ abstract class LiveKitMediaSessionBase
         MediaAudioRtpDiagnostics,
         MediaScreenShareSourceSelector {
   LiveKitMediaSessionBase({
-    required this.role,
+    required MediaRole role,
     required MediaCapabilities capabilities,
     lk.Room Function()? roomFactory,
     this.iosScreenShareMode = IosScreenShareMode.system,
@@ -75,6 +76,7 @@ abstract class LiveKitMediaSessionBase
                    )
                  : const lk.RoomOptions(),
            )),
+       _role = role,
        _capabilities = capabilities,
        _snapshot = MediaSnapshot(role: role, capabilities: capabilities);
 
@@ -213,7 +215,8 @@ abstract class LiveKitMediaSessionBase
   }
 
   @override
-  final MediaRole role;
+  MediaRole get role => _role;
+  MediaRole _role;
 
   final IosScreenShareMode iosScreenShareMode;
 

@@ -8,6 +8,14 @@ import 'package:flutter_realtime_media_artc/src/artc_engine.dart';
 import 'package:flutter_realtime_media_core/flutter_realtime_media_core.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+class _CohostPresence extends Fake
+    implements MediaRoomPresence, MediaRoomManagement {
+  @override
+  Future<void> heartbeat(String roomCode, {String? participantId}) async {}
+  @override
+  Future<void> leave(String roomCode, {String? participantId}) async {}
+}
+
 ArtcJoinInfo joinInfo({MediaRole role = MediaRole.participant}) => ArtcJoinInfo(
   roomCode: '482913',
   participantId: 'u-person1',
@@ -37,6 +45,65 @@ Map<String, Object?> response({MediaRole role = MediaRole.participant}) => {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  for (final platform in [
+    TargetPlatform.android,
+    TargetPlatform.iOS,
+    TargetPlatform.macOS,
+    TargetPlatform.windows,
+  ]) {
+    test(
+      '$platform Artc cohost reconnect preserves live scene and room identity',
+      () async {
+        debugDefaultTargetPlatformOverride = platform;
+        addTearDown(() => debugDefaultTargetPlatformOverride = null);
+        final factory = ArtcSessionFactory(
+          engineFactory: () async => _FakeArtcEngine(),
+        );
+        ArtcJoinInfo credentials(MediaRole role) => ArtcJoinInfo(
+          roomCode: '482913',
+          participantId: 'u-person1',
+          role: role,
+          displayName: 'Person 1',
+          appId: 'demo-app',
+          channelId: 'media-482913',
+          userId: 'u-person1',
+          authInfo: 'auth',
+          expiresAtMs: DateTime.now().millisecondsSinceEpoch + 600000,
+          channelMode: ArtcRoomMode.interactiveLive,
+        );
+        final initial = credentials(MediaRole.viewer);
+        final viewer = factory.createSession(initial);
+        await viewer.join(initial);
+        final roles = <MediaRole>[];
+        final room = MediaRoomSession.attach(
+          roomCode: initial.roomCode,
+          participantId: initial.participantId,
+          session: viewer,
+          presence: _CohostPresence(),
+          management: _CohostPresence(),
+          heartbeatInterval: Duration.zero,
+          backendMetadata: const {'roomMode': 'broadcast'},
+          roleReconnect: (role) async {
+            final next = credentials(role);
+            expect(next.roomMode, ArtcRoomMode.interactiveLive);
+            roles.add(role);
+            return MediaRoleConnection(factory.createSession(next), next);
+          },
+        );
+        addTearDown(room.dispose);
+        await room.switchRole(MediaRole.participant);
+        expect(room.role, MediaRole.participant);
+        expect(room.participantId, initial.participantId);
+        expect(room.snapshot.localMuted, isTrue);
+        expect(room.snapshot.localVideoEnabled, isFalse);
+        expect(room.snapshot.capabilities.canPublishAudio, isTrue);
+        await room.switchRole(MediaRole.viewer);
+        expect(room.role, MediaRole.viewer);
+        expect(room.snapshot.capabilities.canPublishAudio, isFalse);
+        expect(roles, [MediaRole.participant, MediaRole.viewer]);
+      },
+    );
+  }
   test(
     'ARTC Windows offers display and application window capture sources',
     () async {

@@ -46,6 +46,7 @@ class WindowsIvsWebView2Engine implements IvsEngine {
         'token': info.token,
         'stageArn': info.stageArn,
         'tokenParticipantId': info.tokenParticipantId,
+        'tokenExchangeSupported': info.tokenExchangeSupported,
         'capabilities': info.capabilities,
         'expiresAtMs': info.expiresAtMs,
         if (info.region != null) 'region': info.region,
@@ -99,10 +100,10 @@ class WindowsIvsWebView2Engine implements IvsEngine {
       if (role != null) 'role': role.wireName,
       'ivs': ivsBlock,
     };
-    _joinPayload = updatedPayload;
     _exchangingToken = true;
     try {
       await _command('exchangeToken', {'payload': updatedPayload});
+      _joinPayload = updatedPayload;
     } finally {
       _exchangingToken = false;
     }
