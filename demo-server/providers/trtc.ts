@@ -45,6 +45,7 @@ export function createTrtcProvider({
       participantId: attendee.attendeeId, displayName: attendee.externalUserId,
       trtc: {
         scene: entry.scene,
+        dynamicLiveRoles: entry.scene === 'live',
         sdkAppId, strRoomId: entry.providerRoomName, userId: attendee.attendeeId,
         userSig, privateMapKey, expiresAtMs: Date.now() + ttlSeconds * 1000,
       },

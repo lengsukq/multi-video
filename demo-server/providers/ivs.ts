@@ -16,6 +16,7 @@ import type {
 } from '../types.ts';
 import { ProviderOperationError } from './provider-registry.ts';
 import { mediaCapabilityMatrix } from './provider-capabilities.ts';
+import { createIvsTokenSigner } from '../ivs-token.ts';
 
 export interface IvsParticipantToken {
   token: string;
@@ -25,7 +26,7 @@ export interface IvsParticipantToken {
 }
 
 export interface IvsRealtimeApi {
-  createStage(name: string): Promise<{ arn: string }>;
+  createStage(name: string): Promise<{ arn: string; endpoints?: { events: string; whip: string } }>;
   createParticipantToken(input: {
     stageArn: string;
     userId: string;
@@ -64,7 +65,9 @@ function createAwsApi(region: string): IvsRealtimeApi {
       const result = await client.send(new CreateStageCommand({ name }));
       const arn = result.stage?.arn?.trim();
       if (!arn) throw new Error('IVS CreateStage returned no stage ARN.');
-      return { arn };
+      const endpoints = result.stage?.endpoints;
+      return { arn, ...(endpoints?.events && endpoints?.whip
+        ? { endpoints: { events: endpoints.events, whip: endpoints.whip } } : {}) };
     },
     async createParticipantToken({
       stageArn,
@@ -153,6 +156,13 @@ export function createIvsProvider({
     env.IVS_REALTIME_TOKEN_TTL_MINUTES,
   );
   const api = injectedApi ?? (region ? createAwsApi(region) : null);
+  const publicKeyArn = env.IVS_REALTIME_PUBLIC_KEY_ARN?.trim();
+  const privateKeyPem = env.IVS_REALTIME_PRIVATE_KEY_PEM?.trim();
+  if (Boolean(publicKeyArn) !== Boolean(privateKeyPem)) {
+    throw new Error('Configure both IVS_REALTIME_PUBLIC_KEY_ARN and IVS_REALTIME_PRIVATE_KEY_PEM.');
+  }
+  const signer = publicKeyArn && privateKeyPem
+    ? createIvsTokenSigner(publicKeyArn, privateKeyPem) : null;
 
   async function issueToken(
     room: IvsRoomEntry,
@@ -160,6 +170,7 @@ export function createIvsProvider({
     displayName: string,
     role: MediaRole,
     capabilities?: ParticipantTokenCapabilityType[],
+    participantId?: string,
   ): Promise<IvsParticipantToken> {
     if (!api) {
       throw new ProviderOperationError(
@@ -169,6 +180,14 @@ export function createIvsProvider({
       );
     }
     try {
+      if (signer) {
+        if (!room.stageEndpoints) throw new Error('IVS stage endpoints are required for signed tokens.');
+        return signer({
+          stageArn: room.stageArn, endpoints: room.stageEndpoints, userId,
+          displayName, role, durationMinutes: tokenDurationMinutes,
+          capabilities: capabilities ?? capabilitiesForRole(role), participantId,
+        });
+      }
       return await api.createParticipantToken({
         stageArn: room.stageArn,
         userId,
@@ -243,6 +262,7 @@ export function createIvsProvider({
           provider: 'ivs',
           roomCode,
           stageArn: stage.arn,
+          stageEndpoints: stage.endpoints,
           providerRoomName: stage.arn,
           createdAt: new Date().toISOString(),
           attendees: [],
@@ -303,6 +323,7 @@ export function createIvsProvider({
           expiresAtMs: issued.expiresAtMs,
           region,
           auxiliaryScreenToken: true,
+          tokenExchangeSupported: signer != null,
         },
       };
     },
@@ -324,6 +345,8 @@ export function createIvsProvider({
         attendee.userId ?? participantId,
         attendee.displayName ?? attendee.externalUserId,
         role,
+        undefined,
+        signer ? attendee.providerParticipantId : undefined,
       );
       attendee.providerParticipantId = issued.participantId;
       return {
@@ -341,6 +364,7 @@ export function createIvsProvider({
           expiresAtMs: issued.expiresAtMs,
           region,
           auxiliaryScreenToken: true,
+          tokenExchangeSupported: signer != null,
         },
       };
     },
@@ -356,7 +380,7 @@ export function createIvsProvider({
           'The IVS participant is no longer registered in this room.',
         );
       }
-      if (attendee.role === 'viewer') {
+      if (attendee.role === 'viewer' && action !== 'revoke') {
         throw new ProviderOperationError(
           403,
           'forbidden',

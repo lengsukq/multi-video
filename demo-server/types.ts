@@ -148,6 +148,7 @@ export interface RoomEntry extends Partial<ChatRoomEntry> {
 export interface IvsRoomEntry extends RoomEntry {
   provider: 'ivs';
   stageArn: string;
+  stageEndpoints?: { events: string; whip: string };
 }
 
 export interface NamedRoomEntry extends RoomEntry {
@@ -293,6 +294,10 @@ export interface ProviderAdapter {
   moderateRemoveParticipant?(entry: RoomEntry, participantId: string): Promise<boolean>;
   /** Optional server-enforced classroom microphone source publishing. */
   setClassroomMicrophonePermission?(
+    entry: RoomEntry, participantId: string, allowed: boolean,
+  ): Promise<void>;
+  /** Optional authoritative live publishing grant, applied before role commit. */
+  setLivePublishPermission?(
     entry: RoomEntry, participantId: string, allowed: boolean,
   ): Promise<void>;
   refreshCredentials?(input: RefreshCredentialsInput): Promise<ProviderJoinResponse>;

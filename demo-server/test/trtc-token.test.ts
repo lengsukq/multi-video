@@ -42,6 +42,7 @@ test('signs short-lived credentials for one user and string room without returni
   assert.equal(userSig['TLS.identifier'], 'user-01');
   assert.equal(userSig['TLS.expire'], 600);
   assert.equal(roomPermissions.privileges, TRTC_PUBLISHER_PRIVILEGES);
+  assert.equal(roomPermissions.privileges & (64 | 128), 64 | 128);
   assert.equal(roomPermissions.strRoomId, 'media-room01');
   assert.ok(roomPermissions.expiresAt >= now + 595);
   assert.ok(roomPermissions.expiresAt <= now + 605);
@@ -61,6 +62,7 @@ test('viewer PrivateMapKey includes entry and receive rights but no publish righ
 
   assert.equal(roomPermissions.privileges, TRTC_VIEWER_PRIVILEGES);
   assert.equal(roomPermissions.privileges & (4 | 16 | 64), 0);
+  assert.equal(roomPermissions.privileges & 128, 128);
   assert.notEqual(credentials.privateMapKey, '');
 });
 

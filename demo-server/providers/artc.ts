@@ -68,6 +68,7 @@ export function createArtcProvider({
       displayName: attendee.externalUserId,
       artc: {
         scene: entry.scene,
+        dynamicLiveRoles: entry.scene === 'live',
         appId,
         channelId: entry.providerRoomName,
         userId: attendee.attendeeId,

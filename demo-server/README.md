@@ -160,6 +160,21 @@ for the updated SDK/Demo/Backend ownership diagram and pending E2E gates.
 
 ## Room flow used by the example app
 
+### IVS live co-host token exchange
+
+For AWS IVS in-place role changes, import a P-384 public key into the
+same account/region as the Stage, then configure the server secrets
+`IVS_REALTIME_PUBLIC_KEY_ARN` and `IVS_REALTIME_PRIVATE_KEY_PEM`.
+Never commit the PEM or expose it to the client. Both settings are required
+together. New stages cache the AWS-returned WHIP and events endpoints.
+Refresh preserves the self-signed participant token ID and stage endpoints.
+Without these settings the reference backend continues to issue API tokens;
+the SDK uses an RTC-only reconnect for live role changes instead of calling
+`exchangeToken` with unsupported API-issued tokens.
+
+See the AWS [token exchange](https://docs.aws.amazon.com/ivs/latest/RealTimeUserGuide/broadcast-mobile-token-exchange.html)
+and [participant token signing](https://docs.aws.amazon.com/ivs/latest/RealTimeUserGuide/getting-started-distribute-tokens.html) guides.
+
 The current `example/` app consumes `Realtime.standard()` and
 `Realtime.open(RealtimeRequest)` through the public SDK facade, backed by
 the provider-neutral room contract documented in

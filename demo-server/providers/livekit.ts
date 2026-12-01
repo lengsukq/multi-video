@@ -224,6 +224,37 @@ export function createLiveKitProvider({
         );
       }
     },
+    async setLivePublishPermission(entry, participantId, allowed) {
+      const room = entry as NamedRoomEntry;
+      if (room.roomMode !== 'broadcast') {
+        throw new Error('Live publishing grants require broadcast mode.');
+      }
+      const response = await fetch(roomServiceUrl('UpdateParticipant'), {
+        method: 'POST',
+        signal: AbortSignal.timeout(10_000),
+        headers: {
+          Authorization: `Bearer ${signRoomAdminToken(room.providerRoomName)}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          room: room.providerRoomName,
+          identity: participantId,
+          permission: {
+            canSubscribe: true,
+            canPublish: allowed,
+            canPublishData: true,
+          },
+        }),
+      });
+      if (!allowed && response.status === 404) {
+        const error = await response.json().catch(() => null) as {code?: string} | null;
+        if (error?.code === 'not_found') return;
+      }
+      if (!response.ok) {
+        throw new ProviderOperationError(502, 'live-publish-permission-failed',
+          'LiveKit could not update the participant publishing permission.');
+      }
+    },
     async refreshCredentials({ entry, participantId, role }) {
       const room = entry as NamedRoomEntry;
       const attendee = room.attendees.find(person => person.attendeeId === participantId);
@@ -236,7 +267,7 @@ export function createLiveKitProvider({
       return {
         contractVersion, provider: 'livekit', role, roomCode: room.roomCode,
         participantId, displayName: attendee.displayName ?? attendee.externalUserId,
-        livekit: { url, identity: participantId, token: signToken({
+        livekit: { url, identity: participantId, dynamicLivePermissions: true, token: signToken({
           identity: participantId, name: attendee.displayName ?? attendee.externalUserId,
           roomName: room.providerRoomName, role,
         }) },
@@ -255,7 +286,7 @@ export function createLiveKitProvider({
         roomCode: room.roomCode,
         participantId: identity,
         displayName,
-        livekit: { url, token: signToken({
+        livekit: { url, dynamicLivePermissions: room.roomMode === 'broadcast', token: signToken({
           identity, name: displayName, roomName: room.providerRoomName,
           role, classroomMicrophoneAllowed,
         }), identity },

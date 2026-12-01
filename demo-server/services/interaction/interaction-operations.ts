@@ -161,17 +161,30 @@ async function liveInteraction(
         fail(400, 'unsupported-feature', 'This provider cannot switch live media roles.');
       }
       const directory = dependencies.liveInteractionDirectory;
-      const snapshot = await (() => {
+      const snapshot = await (async () => {
         switch (operation) {
           case 'gift': return directory.send(entry, attendee, input.body);
           case 'like': return directory.sendLike(entry, attendee, input.body);
           case 'cohost.request': return directory.requestCohost(entry, attendee);
-          case 'cohost.cancel': return directory.cancelCohost(entry, attendee);
-          case 'cohost.respond':
+          case 'cohost.cancel':
+            if (attendee.role === 'participant') {
+              await provider.setLivePublishPermission?.(entry, attendee.attendeeId, false);
+            }
+            return directory.cancelCohost(entry, attendee);
+          case 'cohost.respond': {
             if (!cohostSupported && input.body.action === 'approve') {
               fail(400, 'unsupported-feature', 'This provider cannot switch live media roles.');
             }
-            return directory.respondCohost(entry, attendee, String(input.body.userId ?? ''), String(input.body.action ?? ''));
+            const userId = String(input.body.userId ?? '');
+            const action = String(input.body.action ?? '');
+            const target = directory.cohostTarget(entry, attendee, userId, action);
+            if (action === 'approve' && target.role !== 'participant') {
+              await provider.setLivePublishPermission?.(entry, target.attendeeId, true);
+            } else if (action === 'end' && target.role === 'participant') {
+              await provider.setLivePublishPermission?.(entry, target.attendeeId, false);
+            }
+            return directory.respondCohost(entry, attendee, userId, action);
+          }
           case 'snapshot': return directory.snapshot(entry, attendee);
         }
       })();

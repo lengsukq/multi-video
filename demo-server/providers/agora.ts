@@ -89,6 +89,7 @@ export function createAgoraProvider({
         participantId, displayName: attendee.displayName ?? attendee.externalUserId,
         agora: {
           appId, channelName: room.providerRoomName, uid,
+          dynamicLiveRoles: room.roomMode === 'broadcast',
           token: buildAgoraRtcToken({ appId, appCertificate, channelName: room.providerRoomName, uid, role, ttlSeconds }),
         },
       };
@@ -105,6 +106,7 @@ export function createAgoraProvider({
         agora: {
           appId,
           channelName: room.providerRoomName,
+          dynamicLiveRoles: room.roomMode === 'broadcast',
           token: buildAgoraRtcToken({ appId, appCertificate, channelName: room.providerRoomName, uid, role, ttlSeconds }),
           uid,
         },

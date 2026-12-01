@@ -5,8 +5,9 @@ import type { MediaRole } from './types.ts';
 
 const { Api } = tlsSigApiV2;
 
-export const TRTC_PUBLISHER_PRIVILEGES = 1 | 2 | 4 | 8 | 16 | 32;
-export const TRTC_VIEWER_PRIVILEGES = 1 | 2 | 8 | 32;
+// Permission bits 6/7 grant sending/receiving the screen-share substream.
+export const TRTC_PUBLISHER_PRIVILEGES = 1 | 2 | 4 | 8 | 16 | 32 | 64 | 128;
+export const TRTC_VIEWER_PRIVILEGES = 1 | 2 | 8 | 32 | 128;
 
 /** Mints short-lived TRTC UserSig and room-scoped PrivateMapKey values. */
 export function buildTrtcCredentials({

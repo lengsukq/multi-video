@@ -163,21 +163,9 @@ export class LiveInteractionDirectory {
     if (changed) state.revision++;
     return this.snapshot(entry, requester);
   }
-  respondCohost(
-    entry: RoomEntry,
-    requester: RoomAttendee,
-    targetUserId: string,
-    action: string,
-  ) {
+  respondCohost(entry: RoomEntry, requester: RoomAttendee, targetUserId: string, action: string) {
+    const target = this.cohostTarget(entry, requester, targetUserId, action);
     const state = this.get(entry);
-    if (requester.role !== 'host') fail('Host permission required', 'forbidden', 403);
-    if (!['approve', 'decline', 'end'].includes(action)) fail('Invalid cohost response action');
-    const cleanTarget = targetUserId.trim();
-    const target = entry.attendees.find(
-      person => (person.userId ?? person.externalUserId) === cleanTarget || person.attendeeId === cleanTarget,
-    );
-    if (!target) return fail('Target participant is offline', 'participant-not-found', 404);
-    if (target.role === 'host') fail('Cannot change host role', 'forbidden', 403);
     const canonicalUserId = target.userId ?? target.externalUserId;
     const now = new Date().toISOString();
     if (action === 'approve') {
@@ -202,6 +190,19 @@ export class LiveInteractionDirectory {
     }
     state.revision++;
     return this.snapshot(entry, requester);
+  }
+  /** Validate the target before performing provider-side changes. */
+  cohostTarget(entry: RoomEntry, requester: RoomAttendee, targetUserId: string, action: string): RoomAttendee {
+    this.get(entry);
+    if (requester.role !== 'host') fail('Host permission required', 'forbidden', 403);
+    if (!['approve', 'decline', 'end'].includes(action)) fail('Invalid cohost response action');
+    const cleanTarget = targetUserId.trim();
+    const target = entry.attendees.find(
+      person => (person.userId ?? person.externalUserId) === cleanTarget || person.attendeeId === cleanTarget,
+    );
+    if (!target) return fail('Target participant is offline', 'participant-not-found', 404);
+    if (target.role === 'host') fail('Cannot change host role', 'forbidden', 403);
+    return target;
   }
   forget(entry: RoomEntry): void { this.rooms.delete(entry); }
 }
