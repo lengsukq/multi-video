@@ -7,11 +7,13 @@ import 'package:flutter_realtime_live_preset/flutter_realtime_live_preset.dart';
 import 'package:flutter_realtime_shared_content_preset/flutter_realtime_shared_content_preset.dart';
 import 'package:flutter_realtime_whiteboard_ui/flutter_realtime_whiteboard_ui.dart';
 import 'package:flutter_realtime_room_ui/flutter_realtime_room_ui.dart'
-    show RealtimeConnectionIndicator;
+    show RealtimeConnectionIndicator, RealtimeRoomUiAction;
 
 import 'meeting_shared_content.dart';
 import 'realtime_dock_microphone_button.dart';
 import 'realtime_dock_camera_button.dart';
+import 'realtime_dock_item.dart';
+import 'realtime_room_action_button.dart';
 import 'realtime_live_gift_banner.dart';
 import 'realtime_live_gift_button.dart';
 import 'realtime_live_hearts_overlay.dart';
@@ -28,6 +30,8 @@ import 'realtime_room_shell.dart';
 import 'room_chat_components.dart';
 import 'room_event_overlay.dart';
 import 'room_ui_controller.dart';
+import 'realtime_room_tools.dart';
+import 'realtime_classroom_side_panel.dart';
 
 /// Responsive live workspace built on exactly the same room frame as Meeting.
 /// Provider and role capabilities still control every live-only action.
@@ -56,6 +60,7 @@ class RealtimeLiveDesktopStage extends StatelessWidget {
     this.onSelectedTab,
     this.whiteboardToolsController,
     this.sharedContentUpdates,
+    this.tools = const RealtimeRoomTools(),
   });
 
   final bool showChat;
@@ -84,6 +89,7 @@ class RealtimeLiveDesktopStage extends StatelessWidget {
   final ValueChanged<int>? onSelectedTab;
   final WhiteboardToolsController? whiteboardToolsController;
   final Stream<void>? sharedContentUpdates;
+  final RealtimeRoomTools tools;
 
   @override
   Widget build(BuildContext context) {
@@ -180,6 +186,11 @@ class RealtimeLiveDesktopStage extends StatelessWidget {
                   tooltip: strings.isZh ? '显示设置' : 'Display settings',
                   onPressed: onOpenDisplayOptions,
                 ),
+              for (final tool in tools.actionsFor(
+                RealtimeRoomToolPlacement.rail,
+                controller,
+              ))
+                tool.buildRail(context, controller),
             ];
 
             final header = RealtimeMeetingTopBar(
@@ -387,13 +398,33 @@ class RealtimeLiveDesktopStage extends StatelessWidget {
               ),
               child: RealtimeMeetingDock(
                 showLabels: false,
+                pinnedMediaCount: 3,
                 mediaGroup: [
                   if (canPublishMedia && controller.canUseMicrophone)
                     const RealtimeDockMicrophoneButton(showLabel: false),
                   if (canPublishMedia && controller.canUseCamera)
                     const RealtimeDockCameraButton(showLabel: false),
+                  if (canPublishMedia &&
+                      controller.canUseCamera &&
+                      controller.canSwitchCamera)
+                    RealtimeRoomActionButton(
+                      action: RealtimeRoomUiAction.switchCamera,
+                      builder: (context, onPressed, active, pending) =>
+                          RealtimeDockItem(
+                            icon: Icons.cameraswitch_outlined,
+                            label: strings.flipCamera,
+                            showLabel: false,
+                            isLoading: pending,
+                            onPressed: onPressed,
+                          ),
+                    ),
                 ],
                 collaborationGroup: [
+                  for (final tool in tools.actionsFor(
+                    RealtimeRoomToolPlacement.dock,
+                    controller,
+                  ))
+                    tool.buildDock(context, controller),
                   if (controller.canRequestCohost)
                     RealtimeLiveCohostButton(compact: compact),
                   if (liveEnabled && !wide) ...[
@@ -433,6 +464,32 @@ class RealtimeLiveDesktopStage extends StatelessWidget {
               );
             }
 
+            final liveChatPanel =
+                customChatPanel ??
+                Column(
+                  children: [
+                    Expanded(
+                      child: hasChat
+                          ? const RealtimeChatPanel(timelineStyle: true)
+                          : const SizedBox.shrink(),
+                    ),
+                    if (liveEnabled)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(12, 6, 12, 10),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.end,
+                          children: [
+                            if (customGiftPanel != null)
+                              customGiftPanel!
+                            else
+                              const RealtimeLiveGiftButton(),
+                            const SizedBox(width: 8),
+                            const RealtimeLiveLikeButton(),
+                          ],
+                        ),
+                      ),
+                  ],
+                );
             return RealtimeRoomShell(
               compact: compact,
               header: header,
@@ -446,46 +503,25 @@ class RealtimeLiveDesktopStage extends StatelessWidget {
                         color: style.surface,
                         border: Border(left: BorderSide(color: style.border)),
                       ),
-                      child: RealtimeMeetingSidebar(
-                        members: members,
-                        showChat: hasChat,
-                        initialTab: hasChat ? initialTab : 1,
-                        onTabChanged: onSelectedTab,
-                        chatWidget:
-                            customChatPanel ??
-                            Column(
-                              children: [
-                                Expanded(
-                                  child: hasChat
-                                      ? const RealtimeChatPanel(
-                                          timelineStyle: true,
-                                        )
-                                      : const SizedBox.shrink(),
-                                ),
-                                if (liveEnabled)
-                                  Padding(
-                                    padding: const EdgeInsets.fromLTRB(
-                                      12,
-                                      6,
-                                      12,
-                                      10,
-                                    ),
-                                    child: Row(
-                                      mainAxisAlignment: MainAxisAlignment.end,
-                                      children: [
-                                        if (customGiftPanel != null)
-                                          customGiftPanel!
-                                        else
-                                          const RealtimeLiveGiftButton(),
-                                        const SizedBox(width: 8),
-                                        const RealtimeLiveLikeButton(),
-                                      ],
-                                    ),
-                                  ),
-                              ],
+                      child: tools.hasSidebarConfiguration
+                          ? RealtimeClassroomSidePanel(
+                              tools: tools,
+                              showChat: hasChat,
+                              showClassroom: false,
+                              initialTabId: hasChat && initialTab == 0
+                                  ? RealtimeWorkspaceTab.chat
+                                  : RealtimeWorkspaceTab.people,
+                              chatPanel: liveChatPanel,
+                            )
+                          : RealtimeMeetingSidebar(
+                              members: members,
+                              showChat: hasChat,
+                              initialTab: hasChat ? initialTab : 1,
+                              onTabChanged: onSelectedTab,
+                              chatWidget: liveChatPanel,
+                              membersWidget:
+                                  const RealtimeManagedParticipantList(),
                             ),
-                        membersWidget: const RealtimeManagedParticipantList(),
-                      ),
                     )
                   : null,
             );

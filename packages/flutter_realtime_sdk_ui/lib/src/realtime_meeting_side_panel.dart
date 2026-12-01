@@ -20,6 +20,9 @@ class RealtimeMeetingSidePanel extends StatelessWidget {
     this.pinnedMessage,
     this.recordingPanel,
     this.notesPanel,
+    this.tools = const RealtimeRoomTools(),
+    this.showChat = true,
+    this.showClassroom = true,
   });
 
   final RealtimeMeetingPanel panel;
@@ -35,6 +38,8 @@ class RealtimeMeetingSidePanel extends StatelessWidget {
 
   /// Host-managed persistent class notes; omitted if unavailable.
   final Widget? notesPanel;
+  final RealtimeRoomTools tools;
+  final bool showChat, showClassroom;
 
   @override
   Widget build(BuildContext context) {
@@ -76,6 +81,9 @@ class RealtimeMeetingSidePanel extends StatelessWidget {
             pinnedMessage: pinnedMessage,
             recordingPanel: recordingPanel,
             notesPanel: notesPanel,
+            tools: tools,
+            showChat: showChat,
+            showClassroom: showClassroom,
             onClose: onClose,
           ),
         );
@@ -154,6 +162,9 @@ class RealtimeMeetingSidePanel extends StatelessWidget {
             ? (strings.isZh ? '成员' : 'People')
             : strings.chat,
         pinnedMessage: pinnedMessage,
+        tools: tools,
+        showChat: showChat,
+        showClassroom: showClassroom,
         onClose: onClose,
       ),
     );

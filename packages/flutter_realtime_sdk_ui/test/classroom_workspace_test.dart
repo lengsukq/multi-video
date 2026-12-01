@@ -6,6 +6,118 @@ import 'package:flutter_realtime_sdk_ui/src/classroom_sidebar_visuals.dart';
 
 /// One raise-hand entry per role and a teacher queue that actually opens.
 void main() {
+  testWidgets(
+    'host teaching tool configuration applies to workspaces and message center',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1280, 850));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final room = await _room(tester, _ActivityRepository(teacher: true));
+      addTearDown(room.dispose);
+      final config = RealtimeRoomViewConfig(
+        tools: RealtimeRoomTools(
+          publishTools: const [ClassroomToolKind.timer],
+          teachingTabOrder: const [
+            'example.assistant',
+            RealtimeRoomTools.toolsTab,
+          ],
+          teachingTabs: [
+            RealtimeRoomToolTab(
+              id: 'example.assistant',
+              label: (_) => 'Assistant',
+              icon: Icons.auto_awesome,
+              requiredFeatures: const [ClassroomPreset.featureKey],
+              builder: (_, controller) {
+                expect(identical(controller.room, room), isTrue);
+                return const Center(child: Text('Host assistant content'));
+              },
+            ),
+          ],
+        ),
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: RealtimeRoomView(room: room, config: config),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Poll'), findsNothing);
+      expect(find.byTooltip('Timer'), findsOneWidget);
+      await tester.tap(find.byTooltip('Teaching tools'));
+      await tester.pumpAndSettle();
+      expect(find.text('Host assistant content'), findsOneWidget);
+      expect(find.text('Notes & minutes'), findsNothing);
+      expect(find.text('Q&A'), findsNothing);
+      final workspace = find.byType(RealtimeTeachingWorkspace);
+      await tester.tap(
+        find.descendant(of: workspace, matching: find.text('Tools')),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('teaching-publish-timer')),
+        findsOneWidget,
+      );
+      expect(find.byKey(const ValueKey('teaching-publish-poll')), findsNothing);
+      await tester.tap(
+        find.descendant(of: workspace, matching: find.byTooltip('Close')),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Classroom messages'));
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('teaching-publish-timer')),
+        findsOneWidget,
+      );
+      expect(find.byKey(const ValueKey('teaching-publish-poll')), findsNothing);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
+  testWidgets('custom teaching tabs respect role and feature predicates', (
+    tester,
+  ) async {
+    final room = await _room(tester, _ActivityRepository(teacher: false));
+    addTearDown(room.dispose);
+    final tools = RealtimeRoomTools(
+      teachingTabs: [
+        RealtimeRoomToolTab(
+          id: 'example.teacher',
+          label: (_) => 'Teacher extension',
+          icon: Icons.school,
+          visibleWhen: (controller) =>
+              controller.classroomState?.isTeacher == true,
+          builder: (_, _) => const Text('Teacher only'),
+        ),
+        RealtimeRoomToolTab(
+          id: 'example.missing',
+          label: (_) => 'Missing feature',
+          icon: Icons.extension,
+          requiredFeatures: const [
+            RealtimeFeatureKey<Object>('example.missing'),
+          ],
+          builder: (_, _) => const Text('Missing content'),
+        ),
+      ],
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: RealtimeRoomUiScope(
+          room: room,
+          child: Scaffold(
+            body: RealtimeTeachingWorkspace(
+              session: room.teachingTools!,
+              tools: tools,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Teacher extension'), findsNothing);
+    expect(find.text('Missing feature'), findsNothing);
+    expect(find.text('Notes & minutes'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   for (final (mode, label) in [
     (null, 'classroom'),
     ('meeting', 'meeting'),

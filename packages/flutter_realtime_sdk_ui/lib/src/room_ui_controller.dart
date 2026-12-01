@@ -11,6 +11,25 @@ import 'package:flutter_realtime_sdk_runtime/flutter_realtime_sdk_runtime.dart'
     show Cleanup, MediaRole, MediaSessionState, RealtimeRoomControls;
 
 class RealtimeRoomUiController extends room_ui.RealtimeRoomUiController {
+  final Set<String> _pendingTools = {};
+
+  bool isToolPending(String id) => _pendingTools.contains(id);
+
+  /// UI extension actions share this controller's room lifetime and errors.
+  /// Duplicate taps while the same action is pending are ignored.
+  Future<void> executeTool(String id, FutureOr<void> Function() action) async {
+    if (isDisposed || !_pendingTools.add(id)) return;
+    notifyListeners();
+    try {
+      await action();
+    } catch (error) {
+      if (!isDisposed) reportActionError(error);
+    } finally {
+      _pendingTools.remove(id);
+      if (!isDisposed) notifyListeners();
+    }
+  }
+
   RealtimeRoomUiController(
     super.room, {
     super.initialCameraPosition,
@@ -88,7 +107,10 @@ class RealtimeRoomUiController extends room_ui.RealtimeRoomUiController {
   int get receivedLikeCount => _receivedLikeCount;
   bool get canRequestCohost =>
       _liveState?.cohostSupported == true &&
-      (room.canSwitchMediaRole || selfCohostStatus == LiveCohostStatus.requested || selfCohostStatus == LiveCohostStatus.active || selfCohostStatus == LiveCohostStatus.approved) &&
+      (room.canSwitchMediaRole ||
+          selfCohostStatus == LiveCohostStatus.requested ||
+          selfCohostStatus == LiveCohostStatus.active ||
+          selfCohostStatus == LiveCohostStatus.approved) &&
       room.media.role != MediaRole.host &&
       _liveState?.selfUserId != _liveState?.recipientId;
   LiveCohostStatus get selfCohostStatus =>
@@ -102,7 +124,8 @@ class RealtimeRoomUiController extends room_ui.RealtimeRoomUiController {
             state.selfCohostStatus == LiveCohostStatus.active)
         ? MediaRole.participant
         : MediaRole.viewer;
-    if (room.media.role == target && room.snapshot.state == MediaSessionState.connected) {
+    if (room.media.role == target &&
+        room.snapshot.state == MediaSessionState.connected) {
       _failedCohostRole = null;
       return;
     }

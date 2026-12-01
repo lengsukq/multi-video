@@ -5,6 +5,7 @@ import 'package:flutter_realtime_media_ui/flutter_realtime_media_ui.dart';
 import 'package:flutter_realtime_shared_content_preset/flutter_realtime_shared_content_preset.dart';
 
 import 'realtime_meeting_session_info.dart';
+import 'realtime_room_tools.dart';
 
 class RealtimeRoomViewConfig {
   const RealtimeRoomViewConfig({
@@ -21,6 +22,7 @@ class RealtimeRoomViewConfig {
     this.sessionInfo,
     this.brand,
     this.pinnedMessage,
+    this.tools = const RealtimeRoomTools(),
   });
   final bool showProvider;
   final bool showChat;
@@ -50,4 +52,5 @@ class RealtimeRoomViewConfig {
 
   /// Host-provided pinned message for the side panel chat.
   final String? pinnedMessage;
+  final RealtimeRoomTools tools;
 }

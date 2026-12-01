@@ -42,6 +42,7 @@ class RealtimeRoomEventOverlay extends StatefulWidget {
     this.showTeachingTools = true,
     this.messageCenter,
     this.toastDuration = const Duration(seconds: 5),
+    this.publishTools = ClassroomToolKind.values,
   }) : assert(room != null || classroom != null);
 
   final ClassroomSession? classroom;
@@ -56,6 +57,7 @@ class RealtimeRoomEventOverlay extends StatefulWidget {
   /// The overlay still owns transient feedback, timer and message history.
   final RealtimeRoomMessageCenterController? messageCenter;
   final Duration toastDuration;
+  final List<ClassroomToolKind> publishTools;
 
   @override
   State<RealtimeRoomEventOverlay> createState() =>
@@ -443,6 +445,7 @@ class _RealtimeRoomEventOverlayState extends State<RealtimeRoomEventOverlay> {
           history: _history,
           initialTab: tab,
           activityId: activityId,
+          publishTools: widget.publishTools,
         ),
       );
     } finally {
@@ -883,12 +886,14 @@ class _ClassroomEventCenter extends StatelessWidget {
     required this.history,
     required this.initialTab,
     this.activityId,
+    required this.publishTools,
   });
   final ClassroomSession classroom;
   final String sceneZh, messagesEn;
   final ValueListenable<List<_RoomToast>> history;
   final int initialTab;
   final String? activityId;
+  final List<ClassroomToolKind> publishTools;
 
   @override
   Widget build(BuildContext context) {
@@ -930,6 +935,7 @@ class _ClassroomEventCenter extends StatelessWidget {
                   ClassroomToolsPanel(
                     classroom: classroom,
                     focusedActivityId: activityId,
+                    publishTools: publishTools,
                   ),
                   StreamBuilder<ClassroomState>(
                     stream: classroom.states,

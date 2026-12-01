@@ -38,6 +38,7 @@ class RealtimeMeetingPage extends StatefulWidget {
     this.pinnedMessage,
     this.classroomNotesPanel,
     this.initialSharedContentMode,
+    this.tools = const RealtimeRoomTools(),
   });
 
   final RealtimeRoom room;
@@ -75,6 +76,7 @@ class RealtimeMeetingPage extends StatefulWidget {
 
   /// Shared-content mode applied once after the room is ready.
   final SharedContentMode? initialSharedContentMode;
+  final RealtimeRoomTools tools;
 
   @override
   State<RealtimeMeetingPage> createState() => _RealtimeMeetingPageState();
@@ -326,7 +328,11 @@ class _RealtimeMeetingPageState extends State<RealtimeMeetingPage> {
     final session = _teachingTools;
     if (session == null) return;
     await _withModalOcclusion(
-      () => showRealtimeTeachingToolsSheet(context, session: session),
+      () => showRealtimeTeachingToolsSheet(
+        context,
+        session: session,
+        tools: widget.tools,
+      ),
     );
   }
 
@@ -335,7 +341,7 @@ class _RealtimeMeetingPageState extends State<RealtimeMeetingPage> {
     ClassroomToolKind kind,
   ) async {
     final classroom = _teachingTools;
-    if (classroom == null) return;
+    if (classroom == null || !widget.tools.publishTools.contains(kind)) return;
     final strings = ClassroomStrings.of(context);
     await _withModalOcclusion(
       () => showDialog<void>(
@@ -462,6 +468,7 @@ class _RealtimeMeetingPageState extends State<RealtimeMeetingPage> {
                             showClassroom: widget.showClassroom,
                             showTeachingTools: widget.showTeachingTools,
                             messageCenter: _messageCenter,
+                            publishTools: widget.tools.publishTools,
                             showAnnotations: widget.showAnnotations,
                             // The local camera is already in the participant strip
                             // (or the grid). Do not render it a second time as an
@@ -512,6 +519,11 @@ class _RealtimeMeetingPageState extends State<RealtimeMeetingPage> {
                                 ),
                                 if (widget.showClassroom)
                                   RealtimeDockRaiseHandButton(showLabel: false),
+                                for (final tool in widget.tools.actionsFor(
+                                  RealtimeRoomToolPlacement.dock,
+                                  controller,
+                                ))
+                                  tool.buildDock(context, controller),
                               ],
                               // Compact rooms use the horizontal tool rail above the
                               // stage for secondary navigation/settings, not More.
@@ -878,19 +890,27 @@ class _RealtimeMeetingPageState extends State<RealtimeMeetingPage> {
           onPressed: () => unawaited(_openTeachingTools(context)),
         ),
         if (_teachingTools?.state?.canPublishTeachingTools == true) ...[
-          RealtimeMeetingRailItem(
-            icon: Icons.poll_outlined,
-            tooltip: strings.isZh ? '投票' : 'Poll',
-            onPressed: () => _openTeachingTool(context, ClassroomToolKind.poll),
-          ),
-          RealtimeMeetingRailItem(
-            icon: Icons.timer_outlined,
-            tooltip: strings.isZh ? '计时' : 'Timer',
-            onPressed: () =>
-                _openTeachingTool(context, ClassroomToolKind.timer),
-          ),
+          if (widget.tools.publishTools.contains(ClassroomToolKind.poll))
+            RealtimeMeetingRailItem(
+              icon: Icons.poll_outlined,
+              tooltip: strings.isZh ? '投票' : 'Poll',
+              onPressed: () =>
+                  _openTeachingTool(context, ClassroomToolKind.poll),
+            ),
+          if (widget.tools.publishTools.contains(ClassroomToolKind.timer))
+            RealtimeMeetingRailItem(
+              icon: Icons.timer_outlined,
+              tooltip: strings.isZh ? '计时' : 'Timer',
+              onPressed: () =>
+                  _openTeachingTool(context, ClassroomToolKind.timer),
+            ),
         ],
       ],
+      for (final tool in widget.tools.actionsFor(
+        RealtimeRoomToolPlacement.rail,
+        controller,
+      ))
+        tool.buildRail(context, controller),
     ];
   }
 
@@ -950,16 +970,33 @@ class _RealtimeMeetingPageState extends State<RealtimeMeetingPage> {
         child: RealtimeRoomUiScope(
           room: widget.room,
           controller: controller,
-          child: switch (panel) {
-            RealtimeMeetingPanel.chat => const RealtimeChatPanel(),
-            RealtimeMeetingPanel.classroom => RealtimeClassroomPanel(
-              showHeader: false,
-              initialTab: classroomTab,
-              onClose: () =>
-                  Navigator.maybeOf(context, rootNavigator: true)?.pop(),
-            ),
-            _ => const RealtimeManagedParticipantList(),
-          },
+          child: widget.tools.hasSidebarConfiguration
+              ? RealtimeClassroomSidePanel(
+                  tools: widget.tools,
+                  showChat: widget.showChat,
+                  showClassroom: widget.showClassroom,
+                  pinnedMessage: widget.pinnedMessage,
+                  notesPanel: widget.classroomNotesPanel,
+                  initialTabId: switch (panel) {
+                    RealtimeMeetingPanel.chat => RealtimeWorkspaceTab.chat,
+                    RealtimeMeetingPanel.classroom =>
+                      RealtimeWorkspaceTab.classroom,
+                    _ => RealtimeWorkspaceTab.people,
+                  },
+                  initialClassroomSection: classroomTab == 1
+                      ? RealtimeClassroomSection.hands
+                      : RealtimeClassroomSection.questions,
+                )
+              : switch (panel) {
+                  RealtimeMeetingPanel.chat => const RealtimeChatPanel(),
+                  RealtimeMeetingPanel.classroom => RealtimeClassroomPanel(
+                    showHeader: false,
+                    initialTab: classroomTab,
+                    onClose: () =>
+                        Navigator.maybeOf(context, rootNavigator: true)?.pop(),
+                  ),
+                  _ => const RealtimeManagedParticipantList(),
+                },
         ),
       ),
     );
@@ -992,6 +1029,9 @@ class _RealtimeMeetingPageState extends State<RealtimeMeetingPage> {
         workspaceMode: workspaceMode,
         pinnedMessage: widget.pinnedMessage,
         notesPanel: widget.classroomNotesPanel,
+        tools: widget.tools,
+        showChat: widget.showChat,
+        showClassroom: widget.showClassroom,
         recordingPanel:
             workspaceMode &&
                 widget.room.recording.isConfigured &&

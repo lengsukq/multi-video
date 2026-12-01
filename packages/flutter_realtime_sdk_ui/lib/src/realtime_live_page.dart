@@ -23,6 +23,7 @@ class RealtimeLivePage extends StatefulWidget {
     this.showLiveInteractions = true,
     this.showTeachingTools = true,
     this.showProvider = false,
+    this.tools = const RealtimeRoomTools(),
   });
 
   final RealtimeRoom room;
@@ -39,6 +40,7 @@ class RealtimeLivePage extends StatefulWidget {
   final bool showLiveInteractions;
   final bool showTeachingTools;
   final bool showProvider;
+  final RealtimeRoomTools tools;
 
   @override
   State<RealtimeLivePage> createState() => _RealtimeLivePageState();
@@ -260,7 +262,16 @@ class _RealtimeLivePageState extends State<RealtimeLivePage> {
         child: RealtimeRoomUiScope(
           room: widget.room,
           controller: controller,
-          child: panel == _LiveSidePanel.chat
+          child: widget.tools.hasSidebarConfiguration
+              ? RealtimeClassroomSidePanel(
+                  tools: widget.tools,
+                  showChat: widget.showChat,
+                  showClassroom: false,
+                  initialTabId: panel == _LiveSidePanel.chat
+                      ? RealtimeWorkspaceTab.chat
+                      : RealtimeWorkspaceTab.people,
+                )
+              : panel == _LiveSidePanel.chat
               ? const RealtimeChatPanel()
               : const RealtimeManagedParticipantList(),
         ),
@@ -272,7 +283,11 @@ class _RealtimeLivePageState extends State<RealtimeLivePage> {
     final session = widget.room.teachingTools;
     if (session == null) return;
     await _withModalOcclusion(
-      () => showRealtimeTeachingToolsSheet(context, session: session),
+      () => showRealtimeTeachingToolsSheet(
+        context,
+        session: session,
+        tools: widget.tools,
+      ),
     );
   }
 
@@ -416,6 +431,7 @@ class _RealtimeLivePageState extends State<RealtimeLivePage> {
                         }
 
                         return RealtimeLiveDesktopStage(
+                          tools: widget.tools,
                           showChat: widget.showChat,
                           showLiveInteractions: widget.showLiveInteractions,
                           videoFit: _liveVideoFitOverride,
@@ -493,6 +509,7 @@ class _RealtimeLivePageState extends State<RealtimeLivePage> {
                               showClassroom: false,
                               showTeachingTools: widget.showTeachingTools,
                               messageCenter: _messageCenter,
+                              publishTools: widget.tools.publishTools,
                             ),
                           ],
                         ),

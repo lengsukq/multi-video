@@ -29,6 +29,7 @@ class RealtimeLiveMediaControls extends StatelessWidget {
         final canPublishMedia = controller.room.media.role != MediaRole.viewer;
         final canUseMicrophone = canPublishMedia && controller.canUseMicrophone;
         final canUseCamera = canPublishMedia && controller.canUseCamera;
+        final canSwitchCamera = canUseCamera && controller.canSwitchCamera;
         if (!canUseMicrophone &&
             !canUseCamera &&
             (!isHost || onOpenHostTools == null)) {
@@ -47,6 +48,8 @@ class RealtimeLiveMediaControls extends StatelessWidget {
                 _mediaAction(context, RealtimeRoomUiAction.microphone),
               if (canUseCamera)
                 _mediaAction(context, RealtimeRoomUiAction.camera),
+              if (canSwitchCamera)
+                _mediaAction(context, RealtimeRoomUiAction.switchCamera),
               if (isHost && onOpenHostTools != null) ...[
                 if (canUseMicrophone || canUseCamera)
                   const SizedBox(
@@ -73,10 +76,13 @@ class RealtimeLiveMediaControls extends StatelessWidget {
   Widget _mediaAction(BuildContext context, RealtimeRoomUiAction action) {
     final isZh = RealtimeStrings.of(context).isZh;
     final microphone = action == RealtimeRoomUiAction.microphone;
+    final switchCamera = action == RealtimeRoomUiAction.switchCamera;
     return RealtimeRoomActionButton(
       action: action,
       builder: (context, onPressed, active, pending) {
-        final label = microphone
+        final label = switchCamera
+            ? RealtimeStrings.of(context).flipCamera
+            : microphone
             ? (isZh
                   ? (active ? '关闭麦克风' : '打开麦克风')
                   : (active ? 'Turn off microphone' : 'Turn on microphone'))
@@ -84,7 +90,7 @@ class RealtimeLiveMediaControls extends StatelessWidget {
                   ? (active ? '关闭摄像头' : '打开摄像头')
                   : (active ? 'Turn off camera' : 'Turn on camera'));
         return Semantics(
-          toggled: active,
+          toggled: switchCamera ? null : active,
           child: IconButton(
             tooltip: label,
             style: IconButton.styleFrom(
@@ -106,7 +112,9 @@ class RealtimeLiveMediaControls extends StatelessWidget {
                     ),
                   )
                 : Icon(
-                    microphone
+                    switchCamera
+                        ? Icons.cameraswitch_outlined
+                        : microphone
                         ? (active ? Icons.mic_rounded : Icons.mic_off_rounded)
                         : (active
                               ? Icons.videocam_rounded

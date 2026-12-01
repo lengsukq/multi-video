@@ -7,6 +7,144 @@ import 'package:flutter_realtime_sdk_ui/flutter_realtime_sdk_ui.dart';
 
 void main() {
   testWidgets(
+    'custom sidebar configuration works in compact meeting and live',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(390, 844));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      for (final mode in [MediaRoomMode.meeting, MediaRoomMode.broadcast]) {
+        final room = _room(_FakeMediaSession(role: MediaRole.host));
+        final tools = RealtimeRoomTools(
+          sidebarTabOrder: const [RealtimeRoomTools.sidebarPeopleTab],
+          sidebarTabs: [
+            RealtimeRoomToolTab(
+              id: RealtimeRoomTools.sidebarPeopleTab,
+              label: (_) => 'My roster',
+              icon: Icons.people,
+              builder: (_, controller) {
+                expect(identical(controller.room, room), isTrue);
+                return const Text('Replaced roster');
+              },
+            ),
+            RealtimeRoomToolTab(
+              id: 'example.omitted',
+              label: (_) => 'Omitted tab',
+              icon: Icons.extension,
+              builder: (_, _) => const Text('Omitted content'),
+            ),
+          ],
+        );
+        await tester.pumpWidget(
+          MaterialApp(
+            home: mode == MediaRoomMode.meeting
+                ? RealtimeMeetingPage(room: room, tools: tools)
+                : RealtimeLivePage(room: room, tools: tools),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.descendant(
+            of: find.byType(RealtimeMeetingRail),
+            matching: find.byTooltip('Participants'),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('My roster'), findsOneWidget);
+        expect(find.text('Replaced roster'), findsOneWidget);
+        expect(find.text('Omitted tab'), findsNothing);
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.runAsync(room.dispose);
+      }
+    },
+  );
+
+  testWidgets(
+    'room extension actions share controller and suppress duplicate taps',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1280, 850));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      for (final mode in [MediaRoomMode.meeting, MediaRoomMode.broadcast]) {
+        final media = _FakeMediaSession(role: MediaRole.host);
+        final room = _room(media);
+        final pending = Completer<void>();
+        int calls = 0;
+        final tools = RealtimeRoomTools(
+          actions: [
+            RealtimeRoomTool(
+              id: 'example.dock',
+              label: (_) => 'Custom dock',
+              icon: Icons.star_outline,
+              placement: RealtimeRoomToolPlacement.dock,
+              onActivate: (_, controller) {
+                expect(identical(controller.room, room), isTrue);
+                calls++;
+                return pending.future;
+              },
+            ),
+            RealtimeRoomTool(
+              id: 'example.rail',
+              label: (_) => 'Custom rail',
+              icon: Icons.extension,
+              enabledWhen: (_) => false,
+              onActivate: (_, _) => fail('Disabled action invoked'),
+            ),
+            RealtimeRoomTool(
+              id: 'example.hidden',
+              label: (_) => 'Hidden action',
+              icon: Icons.visibility_off,
+              visibleWhen: (_) => false,
+              onActivate: (_, _) => fail('Hidden action invoked'),
+            ),
+          ],
+          sidebarTabs: [
+            RealtimeRoomToolTab(
+              id: 'example.sidebar',
+              label: (_) => 'Extension sidebar',
+              icon: Icons.extension,
+              builder: (_, controller) {
+                expect(identical(controller.room, room), isTrue);
+                return const Text('Custom sidebar content');
+              },
+            ),
+          ],
+        );
+        await tester.pumpWidget(
+          MaterialApp(
+            home: mode == MediaRoomMode.meeting
+                ? RealtimeMeetingPage(room: room, tools: tools)
+                : RealtimeLivePage(room: room, tools: tools),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final dock = find.byKey(const ValueKey('room-tool-example.dock'));
+        expect(dock, findsOneWidget);
+        expect(find.byTooltip('Custom rail'), findsOneWidget);
+        expect(find.byTooltip('Hidden action'), findsNothing);
+        await tester.tap(dock);
+        await tester.pump();
+        await tester.tap(dock);
+        await tester.pump();
+        expect(calls, 1);
+        pending.complete();
+        await tester.pumpAndSettle();
+        await tester.tap(find.byTooltip('Participants').first);
+        await tester.pumpAndSettle();
+        final next = find.byTooltip('Next sidebar tabs');
+        for (var i = 0; i < 4 && next.evaluate().isNotEmpty; i++) {
+          await tester.tap(next);
+          await tester.pumpAndSettle();
+        }
+        await tester.tap(find.text('Extension sidebar'));
+        await tester.pumpAndSettle();
+        expect(find.text('Custom sidebar content'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.runAsync(room.dispose);
+      }
+    },
+  );
+
+  testWidgets(
     'standard page applies Pre-Join devices and enabled media before rendering controls',
     (tester) async {
       final media = _DeviceMediaSession();
@@ -36,6 +174,40 @@ void main() {
       expect(media.cameraCalls, 1);
       expect(find.byType(RealtimeMeetingPage), findsOneWidget);
       expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'live primary dock exposes camera flip to hosts and cohosts only',
+    (tester) async {
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      for (final role in MediaRole.values) {
+        final media = _FakeMediaSession(role: role);
+        final room = _room(media);
+        await tester.binding.setSurfaceSize(const Size(320, 640));
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: RealtimeUiTheme.light(),
+            home: RealtimeLivePage(room: room),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final flip = find.descendant(
+          of: find.byType(RealtimeMeetingDock),
+          matching: find.byTooltip('Flip'),
+        );
+        if (role == MediaRole.viewer) {
+          expect(flip, findsNothing);
+        } else {
+          expect(flip, findsOneWidget);
+          await tester.tap(flip);
+          await tester.pumpAndSettle();
+          expect(media.cameraPositions, [MediaCameraPosition.back]);
+        }
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.runAsync(room.dispose);
+      }
     },
   );
 
@@ -243,7 +415,11 @@ void main() {
   testWidgets('broadcast controls toggle media and disappear for viewers', (
     tester,
   ) async {
-    for (final role in [MediaRole.host, MediaRole.viewer]) {
+    for (final role in [
+      MediaRole.host,
+      MediaRole.participant,
+      MediaRole.viewer,
+    ]) {
       final media = _FakeMediaSession(role: role);
       final room = _room(media);
       await tester.pumpWidget(
@@ -259,7 +435,7 @@ void main() {
       );
       expect(media.muteCalls, 0);
       expect(media.cameraCalls, 0);
-      if (role == MediaRole.host) {
+      if (role != MediaRole.viewer) {
         await tester.tap(find.byTooltip('Turn on microphone'));
         await tester.pumpAndSettle();
         expect(media.muteCalls, 1);
@@ -268,6 +444,9 @@ void main() {
         await tester.pumpAndSettle();
         expect(media.cameraCalls, 1);
         expect(find.byTooltip('Turn off camera'), findsOneWidget);
+        await tester.tap(find.byTooltip('Flip'));
+        await tester.pumpAndSettle();
+        expect(media.cameraPositions, [MediaCameraPosition.back]);
       } else {
         expect(find.byType(RealtimeRoomActionButton), findsNothing);
       }

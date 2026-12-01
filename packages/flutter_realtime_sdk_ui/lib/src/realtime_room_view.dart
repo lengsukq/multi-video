@@ -75,6 +75,7 @@ class RealtimeRoomView extends StatelessWidget {
         showProvider: config.showProvider,
         showLiveInteractions: showLiveInteractions,
         showTeachingTools: showTeachingTools,
+        tools: config.tools,
       );
     }
     return RealtimeMeetingPage(
@@ -92,6 +93,7 @@ class RealtimeRoomView extends StatelessWidget {
       showRtcDataMessages: config.showRtcDataMessages,
       showClassroom: showClassroom,
       showTeachingTools: showTeachingTools,
+      tools: config.tools,
       showAnnotations: showAnnotations,
       onCustomReaction: onCustomReaction,
       stageOverlayBuilder: stageOverlayBuilder,

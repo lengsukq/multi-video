@@ -17,6 +17,7 @@ class RealtimeMeetingDock extends StatelessWidget {
     this.leadingStatus,
     this.moreAction,
     this.showLabels = true,
+    this.pinnedMediaCount = 2,
   });
   final List<Widget> mediaGroup;
   final List<Widget> collaborationGroup;
@@ -25,6 +26,9 @@ class RealtimeMeetingDock extends StatelessWidget {
   final Widget? leadingStatus;
   final Widget? moreAction;
   final bool showLabels;
+
+  /// Number of leading media actions that remain visible on narrow screens.
+  final int pinnedMediaCount;
 
   @override
   Widget build(BuildContext context) {
@@ -40,7 +44,7 @@ class RealtimeMeetingDock extends StatelessWidget {
           // sharing extras and More follow.
           final narrowSecondary = [
             ...panelsGroup,
-            ...mediaGroup.skip(2),
+            ...mediaGroup.skip(pinnedMediaCount),
             ...collaborationGroup,
             if (moreAction != null) moreAction!,
           ];
@@ -67,7 +71,9 @@ class RealtimeMeetingDock extends StatelessWidget {
             return Row(
               children: [
                 if (mediaGroup.isNotEmpty)
-                  group(mediaGroup.take(2).toList(growable: false)),
+                  group(
+                    mediaGroup.take(pinnedMediaCount).toList(growable: false),
+                  ),
                 if (narrowSecondary.isNotEmpty) ...[
                   const SizedBox(width: 6),
                   Expanded(

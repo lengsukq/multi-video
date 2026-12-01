@@ -6,6 +6,7 @@ import 'realtime_classroom_notes_panel.dart';
 import 'room_chat_components.dart';
 import 'room_classroom_interactions.dart';
 import 'room_ui_controller.dart';
+import 'realtime_room_tools.dart';
 
 /// Reference workspace side panel: flat underline tabs.
 ///
@@ -23,6 +24,10 @@ class RealtimeClassroomSidePanel extends StatefulWidget {
     this.notesPanel,
     this.initialTabId,
     this.initialClassroomSection,
+    this.tools = const RealtimeRoomTools(),
+    this.showChat = true,
+    this.showClassroom = true,
+    this.chatPanel,
   });
 
   final int initialTab;
@@ -42,6 +47,9 @@ class RealtimeClassroomSidePanel extends StatefulWidget {
   final Widget? notesPanel;
   final RealtimeWorkspaceTab? initialTabId;
   final RealtimeClassroomSection? initialClassroomSection;
+  final RealtimeRoomTools tools;
+  final bool showChat, showClassroom;
+  final Widget? chatPanel;
 
   @override
   State<RealtimeClassroomSidePanel> createState() =>
@@ -54,7 +62,7 @@ enum RealtimeWorkspaceTab { chat, people, classroom, recording, notes }
 
 class _RealtimeClassroomSidePanelState
     extends State<RealtimeClassroomSidePanel> {
-  RealtimeWorkspaceTab? _userSelected;
+  String? _userSelected;
 
   @override
   void didUpdateWidget(covariant RealtimeClassroomSidePanel oldWidget) {
@@ -74,59 +82,144 @@ class _RealtimeClassroomSidePanelState
     return ListenableBuilder(
       listenable: controller,
       builder: (context, _) {
-        final classroom = controller.classroomState;
+        final classroom = widget.showClassroom
+            ? controller.classroomState
+            : null;
         final notesAvailable =
             classroom?.notes != null ||
             (classroom?.isTeacher == true && widget.notesPanel != null);
-        final hasChat = controller.room.chat != null;
+        final hasChat = widget.showChat && controller.room.chat != null;
         final pending = classroom?.stats.pendingQuestions ?? 0;
         final online = classroom?.stats.onlineCount ?? 0;
         final hands = controller.canGrantSpeak
             ? classroom?.raisedHands.length ?? 0
             : 0;
-        final tabs = <({RealtimeWorkspaceTab id, String label, int? badge})>[
-          if (hasChat)
-            (id: RealtimeWorkspaceTab.chat, label: strings.chat, badge: null),
-          (
-            id: RealtimeWorkspaceTab.people,
-            label: strings.isZh ? '成员' : 'People',
-            badge: online > 0 ? online : null,
-          ),
-          if (classroom != null)
-            (
-              id: RealtimeWorkspaceTab.classroom,
-              label: strings.isZh ? '课堂' : 'Classroom',
-              badge: hands + pending > 0 ? hands + pending : null,
+        final defaultTabs =
+            <
+              ({
+                String id,
+                String label,
+                int? badge,
+                IconData icon,
+                Widget page,
+              })
+            >[
+              if (hasChat)
+                (
+                  id: RealtimeRoomTools.sidebarChatTab,
+                  label: strings.chat,
+                  badge: null,
+                  icon: Icons.chat_bubble_outline_rounded,
+                  page:
+                      widget.chatPanel ??
+                      _ChatTab(
+                        pinnedMessage: widget.pinnedMessage,
+                        strings: strings,
+                      ),
+                ),
+              (
+                id: RealtimeRoomTools.sidebarPeopleTab,
+                label: strings.isZh ? '成员' : 'People',
+                badge: online > 0 ? online : null,
+                icon: Icons.people_outline_rounded,
+                page: const _PeopleTab(),
+              ),
+              if (classroom != null)
+                (
+                  id: RealtimeRoomTools.sidebarClassroomTab,
+                  label: strings.isZh ? '课堂' : 'Classroom',
+                  badge: hands + pending > 0 ? hands + pending : null,
+                  icon: Icons.school_outlined,
+                  page: RealtimeClassroomWorkspace(
+                    initialSection: _initialClassroomSection(strings),
+                  ),
+                ),
+              if (widget.recordingPanel != null)
+                (
+                  id: RealtimeRoomTools.sidebarRecordingTab,
+                  label: strings.isZh ? '录制' : 'Recording',
+                  badge: null,
+                  icon: Icons.radio_button_checked_rounded,
+                  page: widget.recordingPanel!,
+                ),
+              if (notesAvailable)
+                (
+                  id: RealtimeRoomTools.sidebarNotesTab,
+                  label: strings.isZh ? '笔记' : 'Notes',
+                  badge: null,
+                  icon: Icons.notes_rounded,
+                  page:
+                      (classroom?.isTeacher == true
+                          ? widget.notesPanel
+                          : null) ??
+                      const RealtimeClassroomNotesPanel(),
+                ),
+            ];
+        final entries = {for (final tab in defaultTabs) tab.id: tab};
+        final reserved = {
+          RealtimeRoomTools.sidebarChatTab,
+          RealtimeRoomTools.sidebarPeopleTab,
+          RealtimeRoomTools.sidebarClassroomTab,
+          RealtimeRoomTools.sidebarRecordingTab,
+          RealtimeRoomTools.sidebarNotesTab,
+        };
+        final customIds = <String>{};
+        for (final tab in widget.tools.registeredSidebarTabs) {
+          // Replacing a built-in tab cannot bypass its availability.
+          if (reserved.contains(tab.id) && !entries.containsKey(tab.id)) {
+            continue;
+          }
+          if (!tab.isVisible(controller)) {
+            entries.remove(tab.id);
+            continue;
+          }
+          customIds.add(tab.id);
+          entries[tab.id] = (
+            id: tab.id,
+            label: tab.label(context),
+            badge: entries[tab.id]?.badge,
+            icon: tab.icon,
+            page: Builder(
+              builder: (context) => tab.builder(context, controller),
             ),
-          if (widget.recordingPanel != null)
-            (
-              id: RealtimeWorkspaceTab.recording,
-              label: strings.isZh ? '录制' : 'Recording',
-              badge: null,
-            ),
-          if (notesAvailable)
-            (
-              id: RealtimeWorkspaceTab.notes,
-              label: strings.isZh ? '笔记' : 'Notes',
-              badge: null,
-            ),
-        ];
-
-        final ids = tabs.map((tab) => tab.id).toList(growable: false);
+          );
+        }
+        final order = widget.tools.sidebarTabOrder ?? entries.keys.toList();
+        final ids = order
+            .toSet()
+            .where(entries.containsKey)
+            .toList(growable: false);
+        if (ids.isEmpty) {
+          return Column(
+            children: [
+              if (widget.onClose != null)
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: IconButton(
+                    tooltip: strings.closePanel,
+                    onPressed: widget.onClose,
+                    icon: const Icon(Icons.close),
+                  ),
+                ),
+              Expanded(
+                child: Center(
+                  child: Text(strings.isZh ? '暂无可用面板' : 'No panels available'),
+                ),
+              ),
+            ],
+          );
+        }
+        final tabs = ids.map((id) => entries[id]!).toList(growable: false);
         final selectedId = _resolveSelected(ids);
         final selected = ids.indexOf(selectedId);
         final pages = <Widget>[
-          if (hasChat)
-            _ChatTab(pinnedMessage: widget.pinnedMessage, strings: strings),
-          const _PeopleTab(),
-          if (classroom != null)
-            RealtimeClassroomWorkspace(
-              initialSection: _initialClassroomSection(strings),
+          for (final tab in tabs)
+            KeyedSubtree(
+              key: ValueKey(tab.id),
+              child: !customIds.contains(tab.id) || selectedId == tab.id
+                  ? tab.page
+                  : const SizedBox.shrink(),
             ),
-          if (widget.recordingPanel != null) widget.recordingPanel!,
-          if (notesAvailable)
-            (classroom?.isTeacher == true ? widget.notesPanel : null) ??
-                const RealtimeClassroomNotesPanel(),
         ];
         return ColoredBox(
           color: style.surface,
@@ -135,20 +228,7 @@ class _RealtimeClassroomSidePanelState
               _UnderlineTabs(
                 tabs: [
                   for (final tab in tabs)
-                    (
-                      label: tab.label,
-                      badge: tab.badge,
-                      icon: switch (tab.id) {
-                        RealtimeWorkspaceTab.chat =>
-                          Icons.chat_bubble_outline_rounded,
-                        RealtimeWorkspaceTab.people =>
-                          Icons.people_outline_rounded,
-                        RealtimeWorkspaceTab.classroom => Icons.school_outlined,
-                        RealtimeWorkspaceTab.recording =>
-                          Icons.radio_button_checked_rounded,
-                        RealtimeWorkspaceTab.notes => Icons.notes_rounded,
-                      },
-                    ),
+                    (label: tab.label, badge: tab.badge, icon: tab.icon),
                 ],
                 selected: selected,
                 onSelected: (index) =>
@@ -165,12 +245,13 @@ class _RealtimeClassroomSidePanelState
     );
   }
 
-  RealtimeWorkspaceTab _resolveSelected(List<RealtimeWorkspaceTab> ids) {
+  String _resolveSelected(List<String> ids) {
     if (_userSelected != null && ids.contains(_userSelected)) {
       return _userSelected!;
     }
-    if (widget.initialTabId case final id? when ids.contains(id)) {
-      return id;
+    if (widget.initialTabId case final id?
+        when ids.contains('sidebar.${id.name}')) {
+      return 'sidebar.${id.name}';
     }
     final label = widget.initialTabLabel;
     final mapped = switch (label) {
@@ -181,7 +262,9 @@ class _RealtimeClassroomSidePanelState
       'Notes' || '笔记' => RealtimeWorkspaceTab.notes,
       _ => null,
     };
-    if (mapped != null && ids.contains(mapped)) return mapped;
+    if (mapped != null && ids.contains('sidebar.${mapped.name}')) {
+      return 'sidebar.${mapped.name}';
+    }
     return ids[widget.initialTab.clamp(0, ids.length - 1)];
   }
 

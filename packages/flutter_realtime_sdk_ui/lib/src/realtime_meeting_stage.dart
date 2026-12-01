@@ -20,6 +20,7 @@ class RealtimeMeetingStage extends StatefulWidget {
     this.participantBuilder,
     this.overlayBuilder,
     this.whiteboardToolsController,
+    this.publishTools = ClassroomToolKind.values,
   });
 
   final double bottomControlsInset;
@@ -39,6 +40,7 @@ class RealtimeMeetingStage extends StatefulWidget {
   final MediaParticipantBuilder? participantBuilder;
   final WidgetBuilder? overlayBuilder;
   final WhiteboardToolsController? whiteboardToolsController;
+  final List<ClassroomToolKind> publishTools;
 
   @override
   State<RealtimeMeetingStage> createState() => _RealtimeMeetingStageState();
@@ -112,6 +114,7 @@ class _RealtimeMeetingStageState extends State<RealtimeMeetingStage> {
                   showClassroom: widget.showClassroom,
                   showTeachingTools: widget.showTeachingTools,
                   messageCenter: widget.messageCenter,
+                  publishTools: widget.publishTools,
                 ),
               ),
               if (widget.overlayBuilder != null)
