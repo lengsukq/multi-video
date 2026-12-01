@@ -22,6 +22,7 @@ class ClassroomToolsPanel extends StatefulWidget {
     this.onClose,
     this.onActionError,
     this.focusedActivityId,
+    this.publishTools = ClassroomToolKind.values,
   });
 
   final TeachingToolSession classroom;
@@ -31,6 +32,10 @@ class ClassroomToolsPanel extends StatefulWidget {
 
   /// An activity opened from a notification is shown first, exactly once.
   final String? focusedActivityId;
+
+  /// Ordered allow-list for creation buttons. Published content remains
+  /// accessible to participants; this is not an authorization policy.
+  final List<ClassroomToolKind> publishTools;
 
   @override
   State<ClassroomToolsPanel> createState() => _ClassroomToolsPanelState();
@@ -84,7 +89,10 @@ class _ClassroomToolsPanelState extends State<ClassroomToolsPanel> {
   }
 
   Future<void> _publish(ClassroomToolKind kind) async {
-    if (_dialogOpen) return;
+    if (_dialogOpen ||
+        !widget.publishTools.contains(kind) ||
+        widget.classroom.state?.canPublishTeachingTools != true)
+      return;
     setState(() => _dialogOpen = true);
     final strings = ClassroomStrings.of(context);
     try {
@@ -295,11 +303,13 @@ class _ClassroomToolsPanelState extends State<ClassroomToolsPanel> {
                         classroom: widget.classroom,
                         onActionError: _reportError,
                       ),
-                    if (state.canPublishTeachingTools) ...[
+                    if (state.canPublishTeachingTools &&
+                        widget.publishTools.isNotEmpty) ...[
                       _section(s.t('quickTools'), s.t('quickToolsHint'), style),
                       _TeachingLauncher(
                         strings: s,
                         onSelected: _dialogOpen ? null : _publish,
+                        kinds: widget.publishTools,
                       ),
                       const SizedBox(height: 20),
                     ],
@@ -447,9 +457,14 @@ class _ClassroomToolsPanelState extends State<ClassroomToolsPanel> {
 }
 
 class _TeachingLauncher extends StatelessWidget {
-  const _TeachingLauncher({required this.strings, required this.onSelected});
+  const _TeachingLauncher({
+    required this.strings,
+    required this.onSelected,
+    required this.kinds,
+  });
   final ClassroomStrings strings;
   final ValueChanged<ClassroomToolKind>? onSelected;
+  final List<ClassroomToolKind> kinds;
 
   @override
   Widget build(BuildContext context) {
@@ -471,8 +486,9 @@ class _TeachingLauncher extends StatelessWidget {
           spacing: gap,
           runSpacing: gap,
           children: [
-            for (final kind in ClassroomToolKind.values)
+            for (final kind in kinds.toSet())
               SizedBox(
+                key: ValueKey('teaching-publish-${kind.name}'),
                 width: itemWidth,
                 child: RealtimeGlassPressable(
                   borderRadius: 12,
