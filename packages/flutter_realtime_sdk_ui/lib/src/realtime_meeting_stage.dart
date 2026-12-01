@@ -12,6 +12,8 @@ class RealtimeMeetingStage extends StatefulWidget {
     required this.useGrid,
     this.showFilmstrip = true,
     this.showClassroom = true,
+    this.showTeachingTools = true,
+    this.messageCenter,
     this.showAnnotations = true,
     this.showSelfView = false,
     this.videoFit = BoxFit.contain,
@@ -25,6 +27,8 @@ class RealtimeMeetingStage extends StatefulWidget {
   final bool useGrid;
   final bool showFilmstrip;
   final bool showClassroom;
+  final bool showTeachingTools;
+  final RealtimeRoomMessageCenterController? messageCenter;
   final bool showAnnotations;
 
   /// Overlay a small local camera tile in the top-right of the stage.
@@ -105,6 +109,8 @@ class _RealtimeMeetingStageState extends State<RealtimeMeetingStage> {
                 child: RealtimeRoomEventOverlay(
                   room: controller.room,
                   showClassroom: widget.showClassroom,
+                  showTeachingTools: widget.showTeachingTools,
+                  messageCenter: widget.messageCenter,
                 ),
               ),
               if (widget.overlayBuilder != null)

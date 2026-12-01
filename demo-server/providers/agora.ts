@@ -7,6 +7,7 @@ import type {
   ProviderFactoryContext,
 } from '../types.ts';
 import { mediaCapabilityMatrix } from './provider-capabilities.ts';
+import { ProviderOperationError } from './provider-registry.ts';
 
 export function createAgoraProvider({
   env = process.env,
@@ -56,7 +57,7 @@ export function createAgoraProvider({
         support: 'conditional',
         note: '通过官方 Agora Web SDK Bridge 接入。',
       },
-      credentialRefresh: 'unsupported',
+      credentialRefresh: 'conditional',
       moderation: 'unsupported',
       closeRoom: {
         support: 'conditional',
@@ -72,6 +73,25 @@ export function createAgoraProvider({
         createdAt: new Date().toISOString(), attendees: [], lastHeartbeatMs: Date.now(),
       };
       return { entry, response: { contractVersion, provider: 'agora', role, roomCode } };
+    },
+    async refreshCredentials({ entry, participantId, role }) {
+      const room = entry as NamedRoomEntry;
+      const attendee = room.attendees.find(person => person.attendeeId === participantId);
+      if (!attendee || attendee.role !== role) {
+        throw new ProviderOperationError(403, 'forbidden', 'Participant role is not authorized.');
+      }
+      const uid = Number(participantId);
+      if (!Number.isSafeInteger(uid) || uid <= 0) {
+        throw new ProviderOperationError(400, 'invalid-argument', 'Invalid Agora UID.');
+      }
+      return {
+        contractVersion, provider: 'agora', role, roomCode: room.roomCode,
+        participantId, displayName: attendee.displayName ?? attendee.externalUserId,
+        agora: {
+          appId, channelName: room.providerRoomName, uid,
+          token: buildAgoraRtcToken({ appId, appCertificate, channelName: room.providerRoomName, uid, role, ttlSeconds }),
+        },
+      };
     },
     async joinRoom({ entry, rawName, role }) {
       const room = entry as NamedRoomEntry;

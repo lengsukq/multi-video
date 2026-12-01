@@ -1,5 +1,8 @@
 library;
 
+export 'package:flutter_realtime_teaching_ui/flutter_realtime_teaching_ui.dart'
+    show TeachingToolsPanel;
+
 export 'src/classroom_panel.dart';
 export 'src/classroom_strings.dart';
 

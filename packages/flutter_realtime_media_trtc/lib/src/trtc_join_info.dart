@@ -14,6 +14,7 @@ class TrtcJoinInfo extends MediaJoinInfo {
     required this.userSig,
     required this.privateMapKey,
     required this.expiresAtMs,
+    this.roomScene,
   }) : super(
          providerId: providerIdValue,
          payload: {
@@ -23,6 +24,7 @@ class TrtcJoinInfo extends MediaJoinInfo {
            'userSig': userSig,
            'privateMapKey': privateMapKey,
            'expiresAtMs': expiresAtMs,
+           if (roomScene != null) 'scene': roomScene == TrtcRoomScene.live ? 'live' : 'meeting',
          },
        );
 
@@ -34,6 +36,7 @@ class TrtcJoinInfo extends MediaJoinInfo {
   final String userSig;
   final String privateMapKey;
   final int expiresAtMs;
+  final TrtcRoomScene? roomScene;
 
   /// Parses and validates the provider-specific response block.
   factory TrtcJoinInfo.fromJson(Map<String, dynamic> json) {
@@ -123,13 +126,14 @@ class TrtcJoinInfo extends MediaJoinInfo {
         providerId: providerIdValue,
       ),
       expiresAtMs: expiresAtMs,
+      roomScene: trtc['scene'] == 'live' || json['roomMode'] == 'broadcast' ? TrtcRoomScene.live : trtc['scene'] == 'meeting' ? TrtcRoomScene.videoCall : null,
     );
   }
 
   /// Role-specific TRTC scene shared by every user in the provider room.
-  TrtcRoomScene get scene => role == MediaRole.participant
+  TrtcRoomScene get scene => roomScene ?? (role == MediaRole.participant
       ? TrtcRoomScene.videoCall
-      : TrtcRoomScene.live;
+      : TrtcRoomScene.live);
 }
 
 /// TRTC scenes supported by this adapter.

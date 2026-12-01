@@ -311,7 +311,7 @@ class _RealtimeClassroomNotesPanelState
     return ListenableBuilder(
       listenable: controller,
       builder: (context, _) {
-        final state = controller.classroomState;
+        final state = controller.teachingState;
         if (state?.notes == null) {
           return Center(
             child: Text(zh ? '课堂笔记服务不可用' : 'Notes service is unavailable'),

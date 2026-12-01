@@ -67,8 +67,8 @@ class ClassroomPreset extends RealtimeFeaturePlugin<ClassroomSession> {
             roomCode: media.roomCode,
             eventType: 'classroom.state.changed',
           )
-        : MediaInteractionRevisionTransport(
-            media.session,
+        : MediaInteractionRevisionTransport.forRoom(
+            media,
             roomCode: media.roomCode,
             eventType: 'classroom.state.changed',
             topic: 'classroom.v1',

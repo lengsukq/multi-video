@@ -215,7 +215,15 @@ class RealtimeMeetingTopBar extends StatelessWidget {
                         _InviteButton(onPressed: inviteAction!),
                         const SizedBox(width: 4),
                       ],
-                      ...trailingActions,
+                      // Keep adjacent actions visually distinct, especially
+                      // the destructive exit action. Apply spacing once in
+                      // the shared header rather than in each room page.
+                      if (trailingActions.isNotEmpty)
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          spacing: small ? 6 : 10,
+                          children: trailingActions,
+                        ),
                       if (!small &&
                           (userDisplayName != null ||
                               userAvatarUrl != null)) ...[

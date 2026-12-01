@@ -268,7 +268,8 @@ class _RealtimePreJoinPageState extends State<RealtimePreJoinPage>
                                           horizontal: 16,
                                           vertical: 4,
                                         ),
-                                        child: RealtimePreJoinPermissionNotice(),
+                                        child:
+                                            RealtimePreJoinPermissionNotice(),
                                       ),
                                       if (_showsError)
                                         Padding(
@@ -1580,35 +1581,35 @@ class _PreJoinMediaNote extends StatelessWidget {
   Widget build(BuildContext context) {
     final style = RealtimeStyle.of(context);
     return RealtimeCardSurface(
-          padding: const EdgeInsets.all(16),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Icon(
-                Icons.lock_outline_rounded,
-                size: 18,
+      padding: const EdgeInsets.all(16),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(
+            Icons.lock_outline_rounded,
+            size: 18,
+            color: style.textSecondary,
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              strings.isZh
+                  ? viewer
+                        ? '以观众身份加入时无需开启摄像头或麦克风。'
+                        : '麦克风和摄像头默认关闭。加入前可使用预览区下方的按钮开启。'
+                  : viewer
+                  ? 'As a viewer, you do not need to enable the camera or microphone.'
+                  : 'Microphone and camera start off. Use the controls below the preview to turn them on before joining.',
+              style: TextStyle(
+                fontSize: 12,
+                height: 1.5,
                 color: style.textSecondary,
               ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  strings.isZh
-                      ? viewer
-                            ? '以观众身份加入时无需开启摄像头或麦克风。'
-                            : '麦克风和摄像头默认关闭。加入前可使用预览区下方的按钮开启。'
-                      : viewer
-                      ? 'As a viewer, you do not need to enable the camera or microphone.'
-                      : 'Microphone and camera start off. Use the controls below the preview to turn them on before joining.',
-                  style: TextStyle(
-                    fontSize: 12,
-                    height: 1.5,
-                    color: style.textSecondary,
-                  ),
-                ),
-              ),
-            ],
+            ),
           ),
-        );
+        ],
+      ),
+    );
   }
 }
 

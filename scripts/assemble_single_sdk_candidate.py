@@ -232,6 +232,7 @@ def assemble(root: Path, destination: Path) -> dict:
         "flutter_realtime_provider_tencent_chat",
         "flutter_realtime_sdk_ui",
         "flutter_realtime_classroom_preset",
+        "flutter_realtime_teaching_preset",
         "flutter_realtime_live_preset",
         "flutter_realtime_shared_content_preset",
     ]

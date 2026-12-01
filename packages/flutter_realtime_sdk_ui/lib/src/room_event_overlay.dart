@@ -5,12 +5,26 @@ import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import 'package:flutter_realtime_sdk_runtime/flutter_realtime_sdk_runtime.dart';
 import 'package:flutter_realtime_classroom_preset/flutter_realtime_classroom_preset.dart';
+import 'package:flutter_realtime_teaching_preset/flutter_realtime_teaching_preset.dart';
 import 'package:flutter_realtime_classroom_ui/flutter_realtime_classroom_ui.dart';
 import 'package:flutter_realtime_shared_content_preset/flutter_realtime_shared_content_preset.dart';
 import 'package:flutter_realtime_room_ui/flutter_realtime_room_ui.dart'
     show RealtimeRoomUiAction;
 import 'room_ui_controller.dart';
 import 'package:flutter_realtime_media_ui/flutter_realtime_media_ui.dart';
+
+/// Connects the message-center entry in a room's navigation to its single
+/// event overlay. The unread count stays with the same event history.
+class RealtimeRoomMessageCenterController extends ValueNotifier<int> {
+  RealtimeRoomMessageCenterController() : super(0);
+
+  Future<void> Function()? _open;
+
+  void open() {
+    final action = _open;
+    if (action != null) unawaited(action());
+  }
+}
 
 /// Reusable room feedback for trusted classroom, media and recording events.
 ///
@@ -24,12 +38,19 @@ class RealtimeRoomEventOverlay extends StatefulWidget {
     this.classroom,
     this.room,
     this.showClassroom = true,
+    this.showTeachingTools = true,
+    this.messageCenter,
     this.toastDuration = const Duration(seconds: 5),
   }) : assert(room != null || classroom != null);
 
   final ClassroomSession? classroom;
   final RealtimeRoom? room;
   final bool showClassroom;
+  final bool showTeachingTools;
+
+  /// When supplied, the host places the persistent entry outside the stage.
+  /// The overlay still owns transient feedback, timer and message history.
+  final RealtimeRoomMessageCenterController? messageCenter;
   final Duration toastDuration;
 
   @override
@@ -58,9 +79,23 @@ class _RealtimeRoomEventOverlayState extends State<RealtimeRoomEventOverlay> {
   StreamSubscription<ClassroomState>? _states;
   Timer? _clock;
   Duration _elapsed = Duration.zero;
-  ClassroomSession? get _classroom =>
-      widget.classroom ??
-      (widget.showClassroom ? widget.room?.classroom : null);
+  ClassroomSession? get _classroom {
+    if (widget.classroom != null) return widget.classroom;
+    final room = widget.room;
+    if (room?.classroom != null) {
+      return widget.showClassroom && widget.showTeachingTools
+          ? room!.classroom
+          : null;
+    }
+    return widget.showTeachingTools ? room?.teachingSession : null;
+  }
+
+  void _syncUnreadAfterBuild() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) widget.messageCenter?.value = _unread;
+    });
+  }
+
   StreamSubscription<RealtimeEvent>? _roomEvents;
   StreamSubscription<RecordingStatus>? _recording;
   StreamSubscription<SharedContentStatus>? _shared;
@@ -83,6 +118,7 @@ class _RealtimeRoomEventOverlayState extends State<RealtimeRoomEventOverlay> {
   @override
   void initState() {
     super.initState();
+    widget.messageCenter?._open = _openCenter;
     _subscribe();
     _clock = Timer.periodic(const Duration(seconds: 1), (timer) {
       _elapsed = Duration(seconds: timer.tick);
@@ -154,9 +190,15 @@ class _RealtimeRoomEventOverlayState extends State<RealtimeRoomEventOverlay> {
   @override
   void didUpdateWidget(covariant RealtimeRoomEventOverlay oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.messageCenter != widget.messageCenter) {
+      oldWidget.messageCenter?._open = null;
+      widget.messageCenter?._open = _openCenter;
+      _syncUnreadAfterBuild();
+    }
     if (oldWidget.classroom != widget.classroom ||
         oldWidget.room != widget.room ||
-        oldWidget.showClassroom != widget.showClassroom) {
+        oldWidget.showClassroom != widget.showClassroom ||
+        oldWidget.showTeachingTools != widget.showTeachingTools) {
       unawaited(_events?.cancel());
       unawaited(_notifications?.cancel());
       unawaited(_states?.cancel());
@@ -167,12 +209,14 @@ class _RealtimeRoomEventOverlayState extends State<RealtimeRoomEventOverlay> {
       _visible.clear();
       _history.value = [];
       _unread = 0;
+      _syncUnreadAfterBuild();
       _subscribe();
     }
   }
 
   @override
   void dispose() {
+    widget.messageCenter?._open = null;
     _clock?.cancel();
     _history.dispose();
     unawaited(_roomEvents?.cancel());
@@ -295,8 +339,11 @@ class _RealtimeRoomEventOverlayState extends State<RealtimeRoomEventOverlay> {
         entries.skip(entries.length > 100 ? entries.length - 100 : 0),
       );
     }
+    if (tab != null && !_centerOpen) {
+      _unread++;
+      widget.messageCenter?.value = _unread;
+    }
     setState(() {
-      if (tab != null && !_centerOpen) _unread++;
       if (_visible.length >= 3) {
         final ordinary = _visible.indexWhere((item) => item.tab == null);
         if (ordinary >= 0) {
@@ -338,6 +385,7 @@ class _RealtimeRoomEventOverlayState extends State<RealtimeRoomEventOverlay> {
       _centerOpen = true;
       _unread = 0;
     });
+    widget.messageCenter?.value = 0;
     try {
       await showDialog<void>(
         context: context,
@@ -584,7 +632,7 @@ class _RealtimeRoomEventOverlayState extends State<RealtimeRoomEventOverlay> {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  if (classroom != null)
+                  if (classroom != null && widget.messageCenter == null)
                     ActionChip(
                       key: const ValueKey('classroom-event-center'),
                       avatar: const Icon(

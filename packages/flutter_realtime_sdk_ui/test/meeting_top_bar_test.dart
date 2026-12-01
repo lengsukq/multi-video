@@ -3,6 +3,41 @@ import 'package:flutter_realtime_sdk_ui/flutter_realtime_sdk_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  testWidgets('trailing header actions have a consistent gap', (tester) async {
+    for (final size in [const Size(390, 844), const Size(1280, 800)]) {
+      await tester.binding.setSurfaceSize(size);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: RealtimeUiTheme.light(),
+          home: Scaffold(
+            body: RealtimeMeetingTopBar(
+              title: 'Room',
+              trailingActions: [
+                IconButton.outlined(
+                  key: const ValueKey('audience'),
+                  onPressed: () {},
+                  icon: const Icon(Icons.people_outline_rounded),
+                ),
+                FilledButton.icon(
+                  key: const ValueKey('end-live'),
+                  onPressed: () {},
+                  icon: const Icon(Icons.call_end),
+                  label: const Text('End live'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      final audience = tester.getRect(find.byKey(const ValueKey('audience')));
+      final end = tester.getRect(find.byKey(const ValueKey('end-live')));
+      expect(end.left - audience.right, size.width < 600 ? 6 : 10);
+      expect(tester.takeException(), isNull);
+    }
+    await tester.binding.setSurfaceSize(null);
+  });
+
   testWidgets(
     'compact room status stays with the title while exit stays trailing',
     (tester) async {

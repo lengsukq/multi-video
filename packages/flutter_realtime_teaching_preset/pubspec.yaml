@@ -1,0 +1,22 @@
+name: flutter_realtime_teaching_preset
+description: Room-mode-neutral teaching tool attachment and control plane.
+version: 0.1.0
+publish_to: none
+environment:
+  sdk: ^3.12.0
+  flutter: ">=3.47.0"
+dependencies:
+  flutter_realtime_teaching_core:
+    path: ../flutter_realtime_teaching_core
+  flutter_realtime_classroom_preset:
+    path: ../flutter_realtime_classroom_preset
+  flutter_realtime_sdk_runtime:
+    path: ../flutter_realtime_sdk_runtime
+  flutter_realtime_chat_core:
+    path: ../flutter_realtime_chat_core
+  flutter_realtime_interaction_core:
+    path: ../flutter_realtime_interaction_core
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^5.0.0

@@ -10,8 +10,7 @@ typedef LiveKitDeviceCountLoader = Future<int> Function();
 
 /// Registers LiveKit as a provider for [MediaClient].
 class LiveKitSessionFactory
-    implements
-        MediaSessionFactory,
+    implements MediaSessionFactory, MediaRoleReconnectFactory,
         MediaPreJoinProbe,
         MediaLocalPreviewFactory {
   const LiveKitSessionFactory({
@@ -27,6 +26,9 @@ class LiveKitSessionFactory
 
   @visibleForTesting
   final LiveKitDeviceCountLoader? videoInputCountLoader;
+
+  @override
+  bool get supportsRoleReconnect => true;
 
   @override
   String get providerId => LiveKitJoinInfo.providerIdValue;

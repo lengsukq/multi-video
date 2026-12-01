@@ -34,7 +34,7 @@ extension RealtimeRoomControls on RealtimeRoom {
       media.managementCapabilities;
 
   /// Incoming provider-neutral RTC data messages.
-  Stream<MediaMessage> get rtcDataMessages => media.session.dataMessages;
+  Stream<MediaMessage> get rtcDataMessages => media.dataMessages;
 
   bool get _canControlActiveSession => !_disposed && !snapshot.state.isTerminal;
 
@@ -262,16 +262,8 @@ extension RealtimeRoomControls on RealtimeRoom {
   /// Upgrades or downgrades the active session role (e.g. viewer ↔ co-host).
   Future<void> switchMediaRole(MediaRole targetRole) async {
     if (_disposed) _throwDisposed();
-    final previous = media.session;
     await media.switchRole(targetRole);
-    final current = media.session;
-    if (!identical(current, previous)) {
-      unawaited(_mediaEventSubscription?.cancel());
-      unawaited(_mediaStateSubscription?.cancel());
-      _mediaEventSubscription = current.events.listen(_onMediaEvent);
-      _mediaStateSubscription = current.states.listen(_onMediaState);
-      _emitState();
-    }
+    _emitState();
   }
 
   /// Lists audio output routes exposed by interactive or device-capable sessions.

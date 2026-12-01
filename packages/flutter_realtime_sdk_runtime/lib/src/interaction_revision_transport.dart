@@ -110,19 +110,28 @@ class ChatInteractionRevisionTransport implements InteractionRevisionTransport {
 class MediaInteractionRevisionTransport
     implements InteractionRevisionTransport {
   const MediaInteractionRevisionTransport(
-    this.media, {
+    MediaSession media, {
     required this.roomCode,
     this.eventType = InteractionRevisionHintCodec.eventType,
     this.topic = InteractionRevisionHintCodec.mediaTopic,
-  });
+  }) : _session = media, _room = null;
 
-  final MediaSession media;
+  const MediaInteractionRevisionTransport.forRoom(
+    MediaRoomSession room, {
+    required this.roomCode,
+    this.eventType = InteractionRevisionHintCodec.eventType,
+    this.topic = InteractionRevisionHintCodec.mediaTopic,
+  }) : _room = room, _session = null;
+
+  final MediaSession? _session;
+  final MediaRoomSession? _room;
+  MediaSession get media => _room?.session ?? _session!;
   final String roomCode;
   final String eventType;
   final String topic;
 
   @override
-  Stream<int> get revisions => media.dataMessages
+  Stream<int> get revisions => (_room?.dataMessages ?? media.dataMessages)
       .where((message) => message.topic == topic)
       .map(
         (message) => InteractionRevisionHintCodec.decode(

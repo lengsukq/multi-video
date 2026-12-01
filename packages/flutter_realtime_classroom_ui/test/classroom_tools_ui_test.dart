@@ -224,6 +224,48 @@ void main() {
     },
   );
 
+  testWidgets('poll choices can be edited individually and published', (
+    tester,
+  ) async {
+    final repo = Repository(true);
+    final session = ClassroomSession(
+      repo,
+      pollInterval: const Duration(hours: 1),
+    );
+    await session.start();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(body: ClassroomToolsPanel(classroom: session)),
+      ),
+    );
+    await tester.tap(find.text('Poll'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).first, 'Preferred schedule?');
+    await tester.tap(find.text('Edit choices individually'));
+    await tester.pumpAndSettle();
+    final editor = find.byType(AlertDialog);
+    final fields = find.descendant(
+      of: editor,
+      matching: find.byType(TextField),
+    );
+    await tester.enterText(fields.at(0), 'Morning');
+    await tester.enterText(fields.at(1), 'Afternoon');
+    await tester.tap(find.text('Add choice'));
+    await tester.pumpAndSettle();
+    await tester.enterText(fields.at(2), 'Evening');
+    await tester.tap(find.text('Apply'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Publish'));
+    await tester.pumpAndSettle();
+    expect(repo.calls.single.$2['options'], [
+      'Morning',
+      'Afternoon',
+      'Evening',
+    ]);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await session.dispose();
+  });
+
   testWidgets('tools sheet header fits 320px at 200% text scaling', (
     tester,
   ) async {

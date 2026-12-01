@@ -9,6 +9,7 @@ import '../client/media_backend_error.dart';
 import '../model/media_background_effect.dart';
 import '../model/media_error.dart';
 import '../model/media_event.dart';
+import '../model/media_message.dart';
 import '../model/media_management_capability.dart';
 import '../model/media_recovery_status.dart';
 import '../model/media_role.dart';
@@ -46,10 +47,12 @@ class MediaRoomSession implements MediaBackgroundEffectsController {
     required MediaSession session,
     MediaIdentity? identity,
     Map<String, dynamic> backendMetadata = const {},
+    MediaRoleReconnect? roleReconnect,
   }) => MediaRoomSession._(
     null,
     null,
     Duration.zero,
+    roleReconnect,
     roomCode: roomCode,
     participantId: participantId,
     initialSession: session,
@@ -59,7 +62,8 @@ class MediaRoomSession implements MediaBackgroundEffectsController {
   MediaRoomSession._(
     this._presence,
     this._management,
-    this._heartbeatInterval, {
+    this._heartbeatInterval,
+    this._roleReconnect, {
     required this.roomCode,
     required this.participantId,
     this.participantCredential,
@@ -96,10 +100,12 @@ class MediaRoomSession implements MediaBackgroundEffectsController {
     required MediaRoomManagement management,
     required Duration heartbeatInterval,
     void Function(MediaSession next)? onSessionReplaced,
+    MediaRoleReconnect? roleReconnect,
   }) => MediaRoomSession._(
     presence,
     management,
     heartbeatInterval,
+    roleReconnect,
     roomCode: roomCode,
     participantId: participantId,
     participantCredential: participantCredential,
@@ -160,9 +166,36 @@ class MediaRoomSession implements MediaBackgroundEffectsController {
     _eventSubscription = target.events.listen(_onSessionEvent);
   }
 
-  bool get canSwitchRole => _session is MediaRoleSwitchable;
+  final MediaRoleReconnect? _roleReconnect;
+  Future<void>? _roleSwitchFuture;
+  bool get isSwitchingRole => _roleSwitchFuture != null;
 
-  Future<void> switchRole(MediaRole targetRole) async {
+  bool get canSwitchRole =>
+      _roleReconnect != null ||
+      (_session is MediaRoleSwitchable &&
+          (_session is! MediaRoleSwitchAvailability ||
+              (_session as MediaRoleSwitchAvailability).supportsRoleSwitch));
+
+  Future<void> switchRole(MediaRole targetRole) {
+    final pending = _roleSwitchFuture;
+    if (pending != null) {
+      return Future.error(
+        const RealtimeException(
+          code: RealtimeErrorCode.invalidState,
+          message: 'A role transition is already in progress.',
+        ),
+      );
+    }
+    late final Future<void> operation;
+    operation = Future<void>.microtask(() => _switchRole(targetRole))
+        .whenComplete(() {
+          if (identical(_roleSwitchFuture, operation)) _roleSwitchFuture = null;
+        });
+    _roleSwitchFuture = operation;
+    return operation;
+  }
+
+  Future<void> _switchRole(MediaRole targetRole) async {
     if (_disposed) {
       throw RealtimeException(
         code: RealtimeErrorCode.invalidState,
@@ -171,6 +204,23 @@ class MediaRoomSession implements MediaBackgroundEffectsController {
       );
     }
     final active = _session;
+    if (active.role == targetRole &&
+        active.state == MediaSessionState.connected) {
+      return;
+    }
+    if (!canSwitchRole ||
+        active.role == MediaRole.host ||
+        targetRole == MediaRole.host) {
+      throw const RealtimeException(
+        code: RealtimeErrorCode.unsupportedFeature,
+        message: 'Only audience and co-host transitions are supported.',
+      );
+    }
+    final reconnect = _roleReconnect;
+    if (reconnect != null) {
+      await _reconnectForRole(active, targetRole, reconnect);
+      return;
+    }
     if (active is! MediaRoleSwitchable) {
       throw RealtimeException(
         code: RealtimeErrorCode.unsupportedFeature,
@@ -179,14 +229,99 @@ class MediaRoomSession implements MediaBackgroundEffectsController {
       );
     }
     final next = await (active as MediaRoleSwitchable).switchRole(targetRole);
-    if (!identical(next, _session)) {
-      _session = next;
-      _roomManagement.session = next;
-      _sessionReplacedCallback?.call(next);
-      _bindSessionSubscriptions(next);
-      _profiles.rebindSession(next);
+    if (isLeavingOrClosing) {
+      if (!identical(next, active)) await next.dispose();
+      throw const RealtimeException(
+        code: RealtimeErrorCode.cancelled,
+        message: 'Room is closing.',
+      );
+    }
+    _replaceSession(next);
+  }
+
+  void _replaceSession(MediaSession next) {
+    if (identical(next, _session)) return;
+    _session = next;
+    _roomManagement.session = next;
+    _sessionReplacedCallback?.call(next);
+    _bindSessionSubscriptions(next);
+    _profiles.rebindSession(next);
+    _onStateChanged(next.state);
+  }
+
+  Future<void> _reconnectForRole(
+    MediaSession previous,
+    MediaRole target,
+    MediaRoleReconnect reconnect,
+  ) async {
+    // Never retain local publishing on a revoked co-host role.
+    if (target == MediaRole.viewer &&
+        previous is InteractiveMediaSession &&
+        previous.state == MediaSessionState.connected) {
+      final interactive = previous;
+      try {
+        await interactive.setMuted(true);
+        await interactive.setVideoEnabled(false);
+        if (previous.snapshot.localScreenShareEnabled) {
+          await interactive.setScreenShareEnabled(false);
+        }
+      } catch (_) {
+        // Disconnection below remains the fail-closed cleanup path.
+      }
+    }
+    final connection = await reconnect(target);
+    final next = connection.session;
+    try {
+      if (isLeavingOrClosing) {
+        throw const RealtimeException(
+          code: RealtimeErrorCode.cancelled,
+          message: 'Room is closing.',
+        );
+      }
+      // These are media-only subscriptions. Do not send a logical room leave
+      // when the provider disconnects the old RTC session during handoff.
+      await _stateSubscription?.cancel();
+      await _eventSubscription?.cancel();
+      _onStateChanged(MediaSessionState.reconnecting);
+      await previous.dispose();
+      if (isLeavingOrClosing) {
+        throw const RealtimeException(
+          code: RealtimeErrorCode.cancelled,
+          message: 'Room is closing.',
+        );
+      }
+      await next.join(connection.joinInfo);
+      if (next.state != MediaSessionState.connected) {
+        throw const RealtimeException(
+          code: RealtimeErrorCode.invalidState,
+          message: 'Replacement media session is not connected.',
+        );
+      }
+      if (isLeavingOrClosing) {
+        throw const RealtimeException(
+          code: RealtimeErrorCode.cancelled,
+          message: 'Room is closing.',
+        );
+      }
+      _replaceSession(next);
+    } catch (error, stack) {
+      final cleanup = Cleanup();
+      await cleanup.run('role.reconnect.rollback', next.dispose);
+      cleanup.finish(domain: 'media', cause: error);
+      Error.throwWithStackTrace(error, stack);
     }
   }
+
+  final _roomStates = StreamController<MediaSessionState>.broadcast();
+  final _roomEvents = StreamController<MediaEvent>.broadcast();
+
+  /// Room-scoped streams survive replacement of the provider connection.
+  Stream<MediaSessionState> get states => _roomStates.stream;
+  Stream<MediaEvent> get events => _roomEvents.stream;
+  Stream<MediaMessage> get dataMessages => events
+      .where((event) => event is MediaMessageReceived)
+      .cast<MediaMessageReceived>()
+      .map((event) => event.message);
 
   final _cleanupErrors = StreamController<RealtimeException>.broadcast();
   final _localScreenShareStarting = StreamController<bool>.broadcast();
@@ -443,6 +578,8 @@ class MediaRoomSession implements MediaBackgroundEffectsController {
     await cleanup.run('presence.leave', _presenceOwner.notifyLeave);
     await cleanup.run('backend.errors', _presenceOwner.dispose);
     await cleanup.run('recovery', _recovery.dispose);
+    await cleanup.run('room.states', _roomStates.close);
+    await cleanup.run('room.events', _roomEvents.close);
     await cleanup.run('cleanup.errors', _cleanupErrors.close);
     await cleanup.run('screenShareStarting', _localScreenShareStarting.close);
     beforeLocalScreenShareStart = null;
@@ -450,6 +587,8 @@ class MediaRoomSession implements MediaBackgroundEffectsController {
   }
 
   void _onStateChanged(MediaSessionState state) {
+    if (isSwitchingRole && state.isTerminal) return;
+    if (!_roomStates.isClosed) _roomStates.add(state);
     _recovery.onState(state);
     if (state.isTerminal) {
       _presenceOwner.stop();
@@ -457,5 +596,8 @@ class MediaRoomSession implements MediaBackgroundEffectsController {
     }
   }
 
-  void _onSessionEvent(MediaEvent event) => _recovery.onEvent(event);
+  void _onSessionEvent(MediaEvent event) {
+    if (!_roomEvents.isClosed) _roomEvents.add(event);
+    _recovery.onEvent(event);
+  }
 }

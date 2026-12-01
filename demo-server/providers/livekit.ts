@@ -7,6 +7,7 @@ import type {
   ProviderFactoryContext,
 } from '../types.ts';
 import { mediaCapabilityMatrix } from './provider-capabilities.ts';
+import { ProviderOperationError } from './provider-registry.ts';
 
 function base64Url(value: string): string {
   return Buffer.from(value).toString('base64url');
@@ -130,7 +131,7 @@ export function createLiveKitProvider({
       rtcDataSend: 'supported',
       rtcDataReceive: 'supported',
       web: 'supported',
-      credentialRefresh: 'unsupported',
+      credentialRefresh: 'conditional',
       moderation: {
         support: 'supported',
         note: 'host 可移除远端成员。',
@@ -222,6 +223,24 @@ export function createLiveKitProvider({
           `LiveKit UpdateParticipant failed with HTTP ${response.status}.`,
         );
       }
+    },
+    async refreshCredentials({ entry, participantId, role }) {
+      const room = entry as NamedRoomEntry;
+      const attendee = room.attendees.find(person => person.attendeeId === participantId);
+      if (!attendee || attendee.role !== role) {
+        throw new ProviderOperationError(403, 'forbidden', 'Participant role is not authorized.');
+      }
+      if (room.roomMode !== 'broadcast') {
+        throw new ProviderOperationError(400, 'unsupported-role', 'LiveKit role refresh requires broadcast.');
+      }
+      return {
+        contractVersion, provider: 'livekit', role, roomCode: room.roomCode,
+        participantId, displayName: attendee.displayName ?? attendee.externalUserId,
+        livekit: { url, identity: participantId, token: signToken({
+          identity: participantId, name: attendee.displayName ?? attendee.externalUserId,
+          roomName: room.providerRoomName, role,
+        }) },
+      };
     },
     async joinRoom({ entry, rawName, role, classroomMicrophoneAllowed }) {
       const room = entry as NamedRoomEntry;

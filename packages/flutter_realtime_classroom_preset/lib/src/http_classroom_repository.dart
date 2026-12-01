@@ -15,6 +15,7 @@ class HttpClassroomRepository implements ClassroomRepository {
     this.tokenProvider,
     http.Client? client,
     this.requestTimeout = const Duration(seconds: 10),
+    this.useTeachingEndpoint = false,
   }) : _baseUri = Uri.parse(backendUrl),
        _executor = RealtimeHttpExecutor(client: client);
   final Uri _baseUri;
@@ -23,10 +24,11 @@ class HttpClassroomRepository implements ClassroomRepository {
   final FutureOr<String?> Function()? tokenProvider;
   final RealtimeHttpExecutor _executor;
   final Duration requestTimeout;
+  final bool useTeachingEndpoint;
   static final Random _secure = Random.secure();
   Uri _route(String operation) => _baseUri.replace(
     path:
-        '${_baseUri.path.replaceFirst(RegExp(r'/$'), '')}/rooms/${Uri.encodeComponent(roomCode)}/classroom/$operation',
+        '${_baseUri.path.replaceFirst(RegExp(r'/$'), '')}/rooms/${Uri.encodeComponent(roomCode)}/${useTeachingEndpoint ? 'teaching' : 'classroom'}/$operation',
   );
   Future<ClassroomState> _post(
     String operation,
@@ -36,7 +38,7 @@ class HttpClassroomRepository implements ClassroomRepository {
       method: 'POST',
       uri: _route(operation),
       timeout: requestTimeout,
-      domain: 'classroom',
+      domain: useTeachingEndpoint ? 'teaching' : 'classroom',
       headers: () async {
         final bearer = await tokenProvider?.call();
         return {

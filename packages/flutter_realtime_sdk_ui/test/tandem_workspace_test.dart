@@ -59,18 +59,17 @@ void main() {
       final join = find.byType(RealtimePreJoinJoinButton);
       expect(join, findsOneWidget);
       final darkCard = find.byKey(const ValueKey('prejoin-session-card'));
-      expect(
-        find.descendant(of: darkCard, matching: join),
-        findsOneWidget,
-      );
+      expect(find.descendant(of: darkCard, matching: join), findsOneWidget);
       expect(
         find.descendant(of: join, matching: find.text('开始直播')),
         findsOneWidget,
       );
       expect(
-        tester.widget<FilledButton>(
-          find.descendant(of: join, matching: find.byType(FilledButton)),
-        ).onPressed,
+        tester
+            .widget<FilledButton>(
+              find.descendant(of: join, matching: find.byType(FilledButton)),
+            )
+            .onPressed,
         isNotNull,
       );
       // The diagnostics column scrolls independently on desktop. Its scroll
@@ -80,10 +79,7 @@ void main() {
         const Offset(0, -550),
       );
       await tester.pumpAndSettle();
-      expect(
-        find.descendant(of: darkCard, matching: join),
-        findsOneWidget,
-      );
+      expect(find.descendant(of: darkCard, matching: join), findsOneWidget);
       final bounds = tester.getRect(join);
       expect(bounds.top, greaterThanOrEqualTo(0));
       expect(bounds.bottom, lessThanOrEqualTo(viewport.height));
@@ -146,19 +142,18 @@ void main() {
     'live viewer always has one reachable join CTA when provider probe is unsupported',
     (tester) async {
       addTearDown(() => tester.binding.setSurfaceSize(null));
-      Future<MediaPreJoinResult> liveViewer() async =>
-          const MediaPreJoinResult(
-            role: MediaRole.viewer,
-            providerId: 'aws',
-            checks: [
-              MediaPreJoinCheck(
-                type: MediaPreJoinCheckType.providerNetwork,
-                status: MediaPreJoinStatus.unsupported,
-                severity: MediaPreJoinSeverity.warning,
-                message: 'IVS needs a participant token to test connectivity.',
-              ),
-            ],
-          );
+      Future<MediaPreJoinResult> liveViewer() async => const MediaPreJoinResult(
+        role: MediaRole.viewer,
+        providerId: 'aws',
+        checks: [
+          MediaPreJoinCheck(
+            type: MediaPreJoinCheckType.providerNetwork,
+            status: MediaPreJoinStatus.unsupported,
+            severity: MediaPreJoinSeverity.warning,
+            message: 'IVS needs a participant token to test connectivity.',
+          ),
+        ],
+      );
 
       // At 1100x500 the outer page meets the desktop height threshold,
       // but the content area below the header does not. Previously that
@@ -199,8 +194,11 @@ void main() {
         expect(tester.widget<FilledButton>(button).onPressed, isNotNull);
         final rect = tester.getRect(join);
         expect(rect.top, greaterThanOrEqualTo(0), reason: '$viewport');
-        expect(rect.bottom, lessThanOrEqualTo(viewport.height),
-            reason: '$viewport');
+        expect(
+          rect.bottom,
+          lessThanOrEqualTo(viewport.height),
+          reason: '$viewport',
+        );
         expect(tester.takeException(), isNull, reason: '$viewport');
       }
     },

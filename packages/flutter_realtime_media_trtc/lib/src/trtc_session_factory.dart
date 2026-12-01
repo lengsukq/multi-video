@@ -5,12 +5,15 @@ import 'trtc_media_session.dart';
 import 'trtc_engine.dart';
 
 /// Creates optional Tencent TRTC sessions without affecting other adapters.
-class TrtcSessionFactory implements MediaSessionFactory {
+class TrtcSessionFactory implements MediaSessionFactory, MediaRoleReconnectFactory {
   const TrtcSessionFactory({this.engineFactory = createNativeTrtcEngine});
 
   /// Native factory defaults to Tencent's singleton TRTC engine. Tests and
   /// specialized hosts may provide an in-memory implementation.
   final TrtcEngineFactory engineFactory;
+
+  @override
+  bool get supportsRoleReconnect => true;
 
   @override
   String get providerId => TrtcJoinInfo.providerIdValue;

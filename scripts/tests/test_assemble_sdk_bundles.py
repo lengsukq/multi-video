@@ -1,7 +1,7 @@
 """End-to-end unit tests for modular on-demand SDK bundle assembly and staging.
 
 Verifies:
-  1. All 44 workspace modules partition cleanly across the 11 modular bundles.
+  1. All inventoried workspace modules partition cleanly across the modular bundles.
   2. Core `flutter_realtime_sdk` carries zero third-party RTC/IM vendor SDKs.
   3. Selecting one provider (`flutter_realtime_sdk_livekit`) preserves the
      one-import `Realtime` facade while excluding every other vendor's Dart,
@@ -39,7 +39,7 @@ class ModularSdkBundlesTest(unittest.TestCase):
         cls.summary = build_modular_distribution(ROOT)
         cls.out = pathlib.Path(cls.summary["outputRoot"])
 
-    def test_all_44_modules_are_partitioned_exactly_once(self):
+    def test_all_modules_are_partitioned_exactly_once(self):
         spec = load_bundle_manifest(ROOT)
         inventory = json.loads((ROOT / "scripts/sdk_packages.json").read_text())
         assigned = [
@@ -47,9 +47,10 @@ class ModularSdkBundlesTest(unittest.TestCase):
             for cfg in spec["bundles"].values()
             for mod in cfg["ownedModules"]
         ]
-        self.assertEqual(len(assigned), 44)
+        self.assertEqual(len(assigned), len(inventory))
+        self.assertEqual(len(assigned), len(set(assigned)))
         self.assertEqual(set(assigned), set(inventory))
-        self.assertEqual(self.summary["bundleCount"], 12)  # 11 bundles + sdk_all
+        self.assertEqual(self.summary["bundleCount"], len(spec["bundles"]) + 1)
 
     def test_core_bundle_has_zero_vendor_rtc_or_im_dependencies(self):
         core = self.summary["bundles"]["flutter_realtime_sdk"]
@@ -66,6 +67,8 @@ class ModularSdkBundlesTest(unittest.TestCase):
         self.assertEqual(set(core["externalDependencies"]) & forbidden, set())
         core_root = self.out / "flutter_realtime_sdk"
         self.assertTrue((core_root / "lib/flutter_realtime_sdk.dart").is_file())
+        sdk_entry = (core_root / "lib/flutter_realtime_sdk.dart").read_text()
+        self.assertIn("flutter_realtime_teaching_preset", sdk_entry)
         self.assertTrue((core_root / "lib/provider_spi.dart").is_file())
         self.assertTrue((core_root / "lib/media_web_spi.dart").is_file())
         self.assertTrue((core_root / "lib/chat_web_spi.dart").is_file())

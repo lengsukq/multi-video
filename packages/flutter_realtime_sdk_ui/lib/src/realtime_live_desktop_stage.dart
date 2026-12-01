@@ -26,6 +26,7 @@ import 'realtime_meeting_top_bar.dart';
 import 'realtime_recording_badge.dart';
 import 'realtime_room_shell.dart';
 import 'room_chat_components.dart';
+import 'room_event_overlay.dart';
 import 'room_ui_controller.dart';
 
 /// Responsive live workspace built on exactly the same room frame as Meeting.
@@ -46,6 +47,8 @@ class RealtimeLiveDesktopStage extends StatelessWidget {
     this.onViewAudience,
     this.onOpenChat,
     this.onOpenHostTools,
+    this.onOpenTeachingTools,
+    this.messageCenter,
     this.onOpenDisplayOptions,
     this.liveDuration,
     this.startedAt,
@@ -68,6 +71,8 @@ class RealtimeLiveDesktopStage extends StatelessWidget {
   final VoidCallback? onViewAudience;
   final VoidCallback? onOpenChat;
   final VoidCallback? onOpenHostTools;
+  final VoidCallback? onOpenTeachingTools;
+  final RealtimeRoomMessageCenterController? messageCenter;
 
   /// Backward-compatible hook for callers still providing a single display
   /// settings action. Prefer the individual rail actions instead.
@@ -133,6 +138,12 @@ class RealtimeLiveDesktopStage extends StatelessWidget {
                 badgeCount: participants.length,
                 onPressed: wide ? () => onSelectedTab?.call(1) : onViewAudience,
               ),
+              if (onOpenTeachingTools != null)
+                RealtimeMeetingRailItem(
+                  icon: Icons.build_outlined,
+                  tooltip: strings.isZh ? '教学工具' : 'Teaching tools',
+                  onPressed: onOpenTeachingTools,
+                ),
               if (onToggleVideoFit != null ||
                   onToggleCleanScreen != null ||
                   (isHost && onOpenHostTools != null))
@@ -211,6 +222,16 @@ class RealtimeLiveDesktopStage extends StatelessWidget {
                   IconButton.outlined(
                     tooltip: strings.participants,
                     onPressed: onViewAudience,
+                    style: IconButton.styleFrom(
+                      foregroundColor: style.textSecondary,
+                      side: BorderSide(color: style.border),
+                      minimumSize: const Size(44, 40),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(
+                          RealtimeUiTokens.controlRadius,
+                        ),
+                      ),
+                    ),
                     icon: const Icon(Icons.people_outline_rounded, size: 19),
                   ),
                 ...?topTrailingActions,
@@ -386,13 +407,37 @@ class RealtimeLiveDesktopStage extends StatelessWidget {
               ),
             );
 
+            Widget rail({required bool horizontal}) {
+              final center = messageCenter;
+              if (center == null) {
+                return RealtimeMeetingRail(
+                  horizontal: horizontal,
+                  items: actions,
+                );
+              }
+              return ValueListenableBuilder<int>(
+                valueListenable: center,
+                builder: (context, unread, _) => RealtimeMeetingRail(
+                  horizontal: horizontal,
+                  items: [
+                    ...actions.take(hasChat ? 2 : 1),
+                    RealtimeMeetingRailItem(
+                      icon: Icons.notifications_outlined,
+                      tooltip: strings.isZh ? '直播消息' : 'Live messages',
+                      badgeCount: unread,
+                      onPressed: center.open,
+                    ),
+                    ...actions.skip(hasChat ? 2 : 1),
+                  ],
+                ),
+              );
+            }
+
             return RealtimeRoomShell(
               compact: compact,
               header: header,
-              tabletRail: !wide
-                  ? RealtimeMeetingRail(horizontal: true, items: actions)
-                  : null,
-              desktopRail: wide ? RealtimeMeetingRail(items: actions) : null,
+              tabletRail: !wide ? rail(horizontal: true) : null,
+              desktopRail: wide ? rail(horizontal: false) : null,
               stage: stage,
               dock: dock,
               sidebar: wide

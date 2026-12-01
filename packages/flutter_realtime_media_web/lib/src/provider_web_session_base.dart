@@ -18,6 +18,7 @@ abstract class ProviderWebSessionBase
         MediaStatsProvider,
         MediaDataMessenger,
         MediaRoleSwitchable,
+        MediaRoleSwitchAvailability,
         MediaAuxiliaryTokenConsumer {
   ProviderWebSessionBase({
     required this.providerId,
@@ -161,6 +162,9 @@ abstract class ProviderWebSessionBase
     _processedVideoSource = null;
     _backgroundEffect = const MediaBackgroundEffect.none();
   }
+
+  @override
+  bool get supportsRoleSwitch => providerId == 'ivs' && _roleChangeCallback != null;
 
   @override
   void setRoleChangeCallback(MediaRoleChangeCallback? callback) {

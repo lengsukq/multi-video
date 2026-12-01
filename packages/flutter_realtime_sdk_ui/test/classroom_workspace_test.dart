@@ -6,6 +6,67 @@ import 'package:flutter_realtime_sdk_ui/src/classroom_sidebar_visuals.dart';
 
 /// One raise-hand entry per role and a teacher queue that actually opens.
 void main() {
+  for (final mode in ['meeting', 'broadcast']) {
+    testWidgets('teaching tools work without classroom mode in $mode', (
+      tester,
+    ) async {
+      await tester.binding.setSurfaceSize(const Size(1000, 780));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final repository = _ActivityRepository(teacher: true);
+      final room = await _room(tester, repository, mode: mode);
+      addTearDown(room.dispose);
+      expect(room.classroom, isNull);
+      expect(room.teachingTools, isNotNull);
+      await tester.pumpWidget(MaterialApp(home: RealtimeRoomView(room: room)));
+      await tester.pumpAndSettle();
+      final entry = find.byTooltip('Teaching tools');
+      expect(entry, findsOneWidget);
+      final messages = find.byTooltip(
+        mode == 'broadcast' ? 'Live messages' : 'Classroom messages',
+      );
+      expect(
+        find.descendant(
+          of: find.byType(RealtimeMeetingRail),
+          matching: messages,
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('classroom-event-center')),
+        findsNothing,
+      );
+      await tester.tap(messages);
+      await tester.pumpAndSettle();
+      expect(find.byType(Dialog), findsOneWidget);
+      await tester.tap(find.byTooltip('Close'));
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Hand requests'), findsNothing);
+      await tester.tap(entry);
+      await tester.pumpAndSettle();
+      expect(find.byType(RealtimeTeachingWorkspace), findsOneWidget);
+      expect(find.text('Notes & minutes'), findsOneWidget);
+      expect(find.text('Q&A'), findsOneWidget);
+      await tester.tap(find.text('Q&A'));
+      await tester.pumpAndSettle();
+      expect(find.byType(RealtimeClassroomQuestions), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+  }
+
+  testWidgets('classroom and teaching presets share one session', (
+    tester,
+  ) async {
+    final room = await _room(
+      tester,
+      _ActivityRepository(teacher: true),
+      registerTeaching: true,
+    );
+    addTearDown(room.dispose);
+    expect(room.classroom, isNotNull);
+    expect(identical(room.classroom, room.teachingTools), isTrue);
+    expect(room.features.get(TeachingPreset.featureKey), isNull);
+  });
   testWidgets(
     'classroom metrics grow at 200% text without fixed-height overflow',
     (tester) async {
@@ -116,6 +177,25 @@ void main() {
       await tester.pumpAndSettle();
 
       // Teacher queue is now in the tool rail, not the high-frequency dock.
+      final messages = find.byTooltip('Classroom messages');
+      expect(
+        find.descendant(
+          of: find.byType(RealtimeMeetingRail),
+          matching: messages,
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byType(RealtimeMeetingStage),
+          matching: messages,
+        ),
+        findsNothing,
+      );
+      expect(
+        find.byKey(const ValueKey('classroom-event-center')),
+        findsNothing,
+      );
       expect(find.text('Raise hand'), findsNothing);
       expect(find.byType(RealtimeDockHandQueueButton), findsNothing);
       expect(
@@ -1006,8 +1086,10 @@ class _RaisedHandRepository implements ClassroomRepository {
 
 Future<RealtimeRoom> _room(
   WidgetTester tester,
-  ClassroomRepository repository,
-) async => (await tester.runAsync(() async {
+  ClassroomRepository repository, {
+  String? mode,
+  bool registerTeaching = false,
+}) async => (await tester.runAsync(() async {
   final room = RealtimeRoom(
     media: MediaRoomSession.direct(
       roomCode: 'classroom-1',
@@ -1015,14 +1097,24 @@ Future<RealtimeRoom> _room(
           ? repository.selfUserId
           : 'self',
       session: _MediaSession(),
+      backendMetadata: {
+        if (mode != null) 'roomMode': mode,
+        if (mode == 'meeting') 'meetingMode': 'standard',
+      },
     ),
     renderer: const _Renderer(),
     featurePlugins: [
       ClassroomPreset(
-        enableForDirectRooms: true,
+        enableForDirectRooms: mode == null,
         repositoryFactory: (_) => repository,
         pollInterval: const Duration(hours: 1),
       ),
+      if (mode != null || registerTeaching)
+        TeachingPreset(
+          enableForDirectRooms: true,
+          repositoryFactory: (_) => repository,
+          pollInterval: const Duration(hours: 1),
+        ),
     ],
     disposeClients: () {},
   );

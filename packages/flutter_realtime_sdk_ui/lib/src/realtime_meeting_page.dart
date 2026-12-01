@@ -26,6 +26,7 @@ class RealtimeMeetingPage extends StatefulWidget {
     this.header,
     this.showChat = true,
     this.showClassroom = true,
+    this.showTeachingTools = true,
     this.showAnnotations = true,
     this.showProvider = false,
     this.showRtcDataMessages = false,
@@ -51,6 +52,7 @@ class RealtimeMeetingPage extends StatefulWidget {
   final Widget? header;
   final bool showChat;
   final bool showClassroom;
+  final bool showTeachingTools;
   final bool showAnnotations;
   final bool showProvider;
   final bool showRtcDataMessages;
@@ -94,6 +96,7 @@ class _RealtimeMeetingPageState extends State<RealtimeMeetingPage> {
   bool _showFilmstrip = true;
   bool _openedInitialPanel = false;
   final _stageKey = GlobalKey();
+  final _messageCenter = RealtimeRoomMessageCenterController();
   final _whiteboardTools = WhiteboardToolsController();
   // The stage already listens to shared-content changes. The surrounding
   // room shell must do so too: the desktop tool rail and stage toolbar mode
@@ -106,6 +109,7 @@ class _RealtimeMeetingPageState extends State<RealtimeMeetingPage> {
     unawaited(_roomEndSubscription?.cancel());
     unawaited(_roomSnapshotEndSubscription?.cancel());
     _whiteboardTools.dispose();
+    _messageCenter.dispose();
     super.dispose();
   }
 
@@ -312,37 +316,32 @@ class _RealtimeMeetingPageState extends State<RealtimeMeetingPage> {
     }
   }
 
-  void _openClassroomTools(BuildContext context) {
-    final classroom = widget.room.classroom;
-    if (classroom == null) return;
-    unawaited(
-      showRealtimeGlassBottomSheet<void>(
-        context: context,
-        isScrollControlled: true,
-        builder: (sheetContext) => SizedBox(
-          height: MediaQuery.sizeOf(context).height * 0.75,
-          child: ClassroomToolsPanel(
-            classroom: classroom,
-            showHeader: true,
-            onClose: () => Navigator.maybeOf(sheetContext)?.pop(),
-          ),
-        ),
-      ),
+  TeachingToolSession? get _teachingTools =>
+      widget.showTeachingTools &&
+          (widget.showClassroom || widget.room.classroom == null)
+      ? widget.room.teachingTools
+      : null;
+
+  Future<void> _openTeachingTools(BuildContext context) async {
+    final session = _teachingTools;
+    if (session == null) return;
+    await _withModalOcclusion(
+      () => showRealtimeTeachingToolsSheet(context, session: session),
     );
   }
 
-  /// Opens the real publish dialog for a classroom tool kind.
-  Future<void> _openClassroomTool(BuildContext context, String kind) async {
-    final classroom = widget.room.classroom;
+  Future<void> _openTeachingTool(
+    BuildContext context,
+    ClassroomToolKind kind,
+  ) async {
+    final classroom = _teachingTools;
     if (classroom == null) return;
     final strings = ClassroomStrings.of(context);
     await _withModalOcclusion(
       () => showDialog<void>(
         context: context,
         builder: (_) => ClassroomPublishToolDialog(
-          kind: ClassroomToolKind.values.firstWhere(
-            (value) => value.name == kind,
-          ),
+          kind: kind,
           classroom: classroom,
           strings: strings,
           onActionError: (RealtimeException error) =>
@@ -461,6 +460,8 @@ class _RealtimeMeetingPageState extends State<RealtimeMeetingPage> {
                             useGrid: _useGrid,
                             showFilmstrip: _showFilmstrip,
                             showClassroom: widget.showClassroom,
+                            showTeachingTools: widget.showTeachingTools,
+                            messageCenter: _messageCenter,
                             showAnnotations: widget.showAnnotations,
                             // The local camera is already in the participant strip
                             // (or the grid). Do not render it a second time as an
@@ -540,44 +541,54 @@ class _RealtimeMeetingPageState extends State<RealtimeMeetingPage> {
                             // On phones the slim horizontal rail replaces the
                             // crowded dock More sheet; desktop uses the left rail.
                             tabletRail: !wide
-                                ? RealtimeMeetingRail(
-                                    horizontal: true,
-                                    items: _railItems(
-                                      context,
-                                      controller,
-                                      wide: false,
-                                      sharing: sharing,
-                                    ),
+                                ? ValueListenableBuilder<int>(
+                                    valueListenable: _messageCenter,
+                                    builder: (context, unread, _) =>
+                                        RealtimeMeetingRail(
+                                          horizontal: true,
+                                          items: _railItems(
+                                            context,
+                                            controller,
+                                            wide: false,
+                                            sharing: sharing,
+                                            unread: unread,
+                                          ),
+                                        ),
                                   )
                                 : null,
                             topContent: widget.showRtcDataMessages
                                 ? _rtcDataPanel(controller)
                                 : null,
                             desktopRail: wide
-                                ? RealtimeMeetingRail(
-                                    items: _railItems(
-                                      context,
-                                      controller,
-                                      wide: wide,
-                                      sharing: sharing,
-                                    ),
-                                    trailing:
-                                        whiteboardWorkspace &&
-                                            widget
-                                                    .room
-                                                    .sharedContent
-                                                    ?.whiteboard
-                                                    .state
-                                                    ?.canEdit ==
-                                                true
-                                        ? WhiteboardToolRail(
-                                            session: widget
-                                                .room
-                                                .sharedContent!
-                                                .whiteboard,
-                                            controller: _whiteboardTools,
-                                          )
-                                        : null,
+                                ? ValueListenableBuilder<int>(
+                                    valueListenable: _messageCenter,
+                                    builder: (context, unread, _) =>
+                                        RealtimeMeetingRail(
+                                          items: _railItems(
+                                            context,
+                                            controller,
+                                            wide: wide,
+                                            sharing: sharing,
+                                            unread: unread,
+                                          ),
+                                          trailing:
+                                              whiteboardWorkspace &&
+                                                  widget
+                                                          .room
+                                                          .sharedContent
+                                                          ?.whiteboard
+                                                          .state
+                                                          ?.canEdit ==
+                                                      true
+                                              ? WhiteboardToolRail(
+                                                  session: widget
+                                                      .room
+                                                      .sharedContent!
+                                                      .whiteboard,
+                                                  controller: _whiteboardTools,
+                                                )
+                                              : null,
+                                        ),
                                   )
                                 : null,
                             stage: stage,
@@ -710,7 +721,6 @@ class _RealtimeMeetingPageState extends State<RealtimeMeetingPage> {
                 : BoxFit.contain,
           ),
         ),
-        const SizedBox(width: 4),
         // The labelled invite button only renders on wide headers, so phones
         // and tablets get an icon-only equivalent instead of a second copy
         // action.
@@ -730,7 +740,6 @@ class _RealtimeMeetingPageState extends State<RealtimeMeetingPage> {
             icon: const Icon(Icons.person_add_alt_1_outlined, size: 19),
             onPressed: invite,
           ),
-        const SizedBox(width: 4),
         RealtimeLeaveButton(
           // Tablet-sized headers do not have room for the longer owner
           // "End meeting for all" label, especially at 200% text scale.
@@ -747,6 +756,7 @@ class _RealtimeMeetingPageState extends State<RealtimeMeetingPage> {
     RealtimeRoomUiController controller, {
     required bool wide,
     required bool sharing,
+    required int unread,
   }) {
     final strings = RealtimeStrings.of(context);
     final participantCount = controller.snapshot.participants.length;
@@ -775,6 +785,13 @@ class _RealtimeMeetingPageState extends State<RealtimeMeetingPage> {
           isWide: wide,
         ),
       ),
+      if (_teachingTools != null)
+        RealtimeMeetingRailItem(
+          icon: Icons.notifications_outlined,
+          tooltip: strings.isZh ? '课堂消息' : 'Classroom messages',
+          badgeCount: unread,
+          onPressed: _messageCenter.open,
+        ),
       if (widget.showClassroom && widget.room.classroom != null)
         RealtimeMeetingRailItem(
           icon: Icons.school_outlined,
@@ -851,24 +868,24 @@ class _RealtimeMeetingPageState extends State<RealtimeMeetingPage> {
           tooltip: strings.isZh ? '录制结果' : 'Recording results',
           onPressed: () => _showCloudResultDialog(context),
         ),
-      if (widget.showClassroom &&
-          classroom?.capabilities.canUseTools == true) ...[
+      if (_teachingTools?.state?.tools != null) ...[
         const RealtimeMeetingRailItem.divider(),
         RealtimeMeetingRailItem(
           icon: Icons.build_outlined,
-          tooltip: strings.classroomTools,
-          onPressed: () => _openClassroomTools(context),
+          tooltip: strings.isZh ? '教学工具' : 'Teaching tools',
+          onPressed: () => unawaited(_openTeachingTools(context)),
         ),
-        if (classroom?.capabilities.canPublishTools == true) ...[
+        if (_teachingTools?.state?.canPublishTeachingTools == true) ...[
           RealtimeMeetingRailItem(
             icon: Icons.poll_outlined,
             tooltip: strings.isZh ? '投票' : 'Poll',
-            onPressed: () => _openClassroomTool(context, 'poll'),
+            onPressed: () => _openTeachingTool(context, ClassroomToolKind.poll),
           ),
           RealtimeMeetingRailItem(
             icon: Icons.timer_outlined,
             tooltip: strings.isZh ? '计时' : 'Timer',
-            onPressed: () => _openClassroomTool(context, 'timer'),
+            onPressed: () =>
+                _openTeachingTool(context, ClassroomToolKind.timer),
           ),
         ],
       ],

@@ -3,6 +3,61 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_realtime_sdk_ui/flutter_realtime_sdk_ui.dart';
 
 void main() {
+  testWidgets('external message entry preserves unread and opens history', (
+    tester,
+  ) async {
+    final repo = _TestRepository()..role = ClassroomRole.student;
+    final session = ClassroomSession(
+      repo,
+      pollInterval: const Duration(hours: 1),
+    );
+    final center = RealtimeRoomMessageCenterController();
+    await session.start();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Column(
+            children: [
+              ValueListenableBuilder<int>(
+                valueListenable: center,
+                builder: (_, unread, _) => TextButton(
+                  onPressed: center.open,
+                  child: Text('Messages $unread'),
+                ),
+              ),
+              Expanded(
+                child: RealtimeRoomEventOverlay(
+                  classroom: session,
+                  messageCenter: center,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    expect(find.byKey(const ValueKey('classroom-event-center')), findsNothing);
+    repo.notices.add(
+      ClassroomNotice(
+        id: 'new',
+        kind: 'announcement',
+        text: 'New notice',
+        createdAt: DateTime.now(),
+      ),
+    );
+    repo.revision++;
+    await session.refresh();
+    await tester.pump();
+    expect(find.text('Messages 1'), findsOneWidget);
+    await tester.tap(find.text('Messages 1'));
+    await tester.pumpAndSettle();
+    expect(center.value, 0);
+    expect(find.byType(Dialog), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+    center.dispose();
+    await session.dispose();
+  });
+
   for (final configuration in [
     (const Size(320, 640), 1.0),
     (const Size(393, 873), 1.3),

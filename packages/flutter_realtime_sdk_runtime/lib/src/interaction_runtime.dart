@@ -8,9 +8,12 @@ import 'package:flutter_realtime_media_core/flutter_realtime_media_core.dart';
 /// Bridges the public Interaction contract to existing provider-neutral RTC
 /// data. Does not dispose the MediaSession, which belongs to its room.
 class MediaInteractionTransport implements InteractionTransport {
-  const MediaInteractionTransport(this.media);
+  const MediaInteractionTransport(MediaSession media) : _session = media, _room = null;
+  const MediaInteractionTransport.forRoom(MediaRoomSession room) : _room = room, _session = null;
 
-  final MediaSession media;
+  final MediaSession? _session;
+  final MediaRoomSession? _room;
+  MediaSession get media => _room?.session ?? _session!;
 
   @override
   InteractionCapabilities get capabilities => InteractionCapabilities(
@@ -22,7 +25,7 @@ class MediaInteractionTransport implements InteractionTransport {
   );
 
   @override
-  Stream<InteractionFrame> get frames => media.dataMessages
+  Stream<InteractionFrame> get frames => (_room?.dataMessages ?? media.dataMessages)
       .where((message) => message.topic == InteractionEventCodec.transportTopic)
       .map(
         (message) => InteractionFrame(

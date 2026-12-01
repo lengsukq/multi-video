@@ -1,7 +1,7 @@
 export function createAgoraSession(session, context) {
   const { global, StageEvents, createSdkProcessedVideo, parsePayload, providerBlock, emit, emitState, addParticipant, removeParticipant, addVideoTrack, removeVideoTrack, emitMessage, publishSnapshot, reportError, createSession, join, leave, dispose, startStats, stopStats, effectsTrack, command, listDevices, makeVideoElement, attachStreamTrack, getTrackAttachment, requireSession } = context;
     const info = providerBlock(session, 'agora');
-    const live = session.role !== 'participant';
+    const live = session.payload.roomMode === 'broadcast' || session.role !== 'participant';
     const client = AgoraRTC.createClient({ mode: live ? 'live' : 'rtc', codec: 'vp8' });
     const screenShareTopic = '_flutter_realtime.screen_share.v1';
     let screenShareSignalTimer = null;

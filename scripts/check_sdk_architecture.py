@@ -36,6 +36,9 @@ runtime=closure('flutter_realtime_sdk_runtime')
 assert not [n for n in runtime if n.endswith('_ui') or n.startswith('flutter_realtime_provider_') or (n.startswith('flutter_realtime_media_') and n != 'flutter_realtime_media_core')], runtime
 optional_business = {
     'flutter_realtime_classroom_core',
+    'flutter_realtime_teaching_core',
+    'flutter_realtime_teaching_preset',
+    'flutter_realtime_teaching_ui',
     'flutter_realtime_live_core',
     'flutter_realtime_whiteboard_core',
     'flutter_realtime_screen_annotation',
@@ -45,13 +48,15 @@ optional_business = {
     'flutter_realtime_video_effects',
 }
 assert not runtime.intersection(optional_business), f'Runtime must not require optional business packages: {runtime.intersection(optional_business)}'
+assert not closure('flutter_realtime_teaching_core').intersection({'flutter_realtime_classroom_core', 'flutter_realtime_live_core'}), 'Teaching core must be independent of room modes'
+assert not closure('flutter_realtime_teaching_ui').intersection({'flutter_realtime_classroom_core', 'flutter_realtime_classroom_ui', 'flutter_realtime_live_core', 'flutter_realtime_live_ui', 'flutter_realtime_sdk_ui'}), 'Teaching UI must be independent of room modes'
 assert not closure('flutter_realtime_classroom_preset').intersection({'flutter_realtime_screen_annotation', 'flutter_realtime_shared_content_preset'}), 'Classroom must not acquire shared content or system permissions'
 assert not closure('flutter_realtime_room_ui').intersection(optional_business), 'Lean room UI must not acquire business presets or processing'
 assert not closure('flutter_realtime_processed_video').intersection(optional_business), 'Frame bridge must remain independent from processing and business'
 for name in names:
     if name.startswith(('flutter_realtime_provider_', 'flutter_realtime_media_')) and name not in {'flutter_realtime_media_core', 'flutter_realtime_media_ui'}:
         assert 'flutter_realtime_video_effects' not in closure(name), f'{name} must use neutral processed-video contracts, not the effects implementation'
-for preset in ('flutter_realtime_classroom_preset', 'flutter_realtime_live_preset'):
+for preset in ('flutter_realtime_classroom_preset', 'flutter_realtime_live_preset', 'flutter_realtime_teaching_preset'):
     assert 'flutter_realtime_sdk_runtime' in closure(preset), f'{preset} must adapt the generic runtime'
 sdk=closure('flutter_realtime_sdk')
 assert 'flutter_realtime_sdk_runtime' in sdk, 'SDK entry must retain Runtime'

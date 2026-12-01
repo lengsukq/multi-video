@@ -1,4 +1,6 @@
 import 'package:flutter_realtime_foundation/flutter_realtime_foundation.dart';
+import 'package:flutter_realtime_teaching_core/flutter_realtime_teaching_core.dart'
+    show TeachingToolSnapshot, TeachingParticipant;
 import 'classroom_attendance.dart';
 import 'classroom_capabilities.dart';
 import 'classroom_feedback.dart';
@@ -9,7 +11,7 @@ import 'classroom_stats.dart';
 import 'classroom_student.dart';
 import 'classroom_tools_state.dart';
 
-class ClassroomState {
+class ClassroomState implements TeachingToolSnapshot {
   ClassroomState({
     required this.roomCode,
     required this.role,
@@ -37,7 +39,9 @@ class ClassroomState {
   final List<ClassroomStudent> students;
   final List<ClassroomQuestion> questions;
   final ClassroomStats stats;
+  @override
   final ClassroomToolsState? tools;
+  @override
   final List<ClassroomAttendance> attendance;
 
   /// Null indicates an old backend without lesson-notes support.
@@ -52,6 +56,10 @@ class ClassroomState {
   final List<ClassroomFeedback> feedback;
   // The provider's publish permission has NOT been changed by a grant.
   final String speakEnforcement;
+  @override
+  bool get canPublishTeachingTools => capabilities.canPublishTools;
+  @override
+  List<TeachingParticipant> get teachingParticipants => students;
   bool get isTeacher => role == ClassroomRole.teacher;
   ClassroomCapabilities get capabilities => ClassroomCapabilities(
     canRaiseHand: !isTeacher,

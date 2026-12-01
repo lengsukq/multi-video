@@ -1,4 +1,6 @@
 import 'classroom_activity_kind.dart';
+import 'package:flutter_realtime_teaching_core/flutter_realtime_teaching_core.dart'
+    show TeachingToolSession;
 import 'classroom_feedback_kind.dart';
 import 'classroom_material_uploader.dart';
 import 'classroom_notification.dart';
@@ -13,7 +15,7 @@ import 'classroom_annotations.dart';
 import 'classroom_changes.dart';
 
 /// SDK-owned state and API, independent of the Demo UI.
-class ClassroomSession {
+class ClassroomSession implements TeachingToolSession {
   ClassroomSession(
     this.repository, {
     this.pollInterval = const Duration(seconds: 2),
@@ -40,10 +42,13 @@ class ClassroomSession {
   bool _disposed = false;
   Future<void>? _disposeFuture;
   Duration cleanupTimeout = const Duration(seconds: 10);
+  @override
   ClassroomState? get state => _state;
+  @override
   Stream<ClassroomState> get states => _states.stream;
   Stream<ClassroomNotification> get notifications => _notifications.stream;
   Stream<ClassroomStateEvent> get events => _events.stream;
+  @override
   Stream<Object> get errors => _errors.stream;
 
   Future<void> start() async {
@@ -272,14 +277,17 @@ class ClassroomSession {
     await _act(ClassroomCommand.tool(action, data, eventId: eventId));
   }
 
+  @override
   Future<void> publishAnnouncement(String text) => toolAction(
     ClassroomToolAction.noticePublish,
     {'kind': 'announcement', 'text': text},
   );
+  @override
   Future<void> remindFocus(String text) => toolAction(
     ClassroomToolAction.noticePublish,
     {'kind': 'focus', 'text': text},
   );
+  @override
   Future<void> publishHomework({
     required String title,
     required String instructions,
@@ -289,6 +297,7 @@ class ClassroomSession {
     'instructions': instructions,
     if (dueAt != null) 'dueAt': dueAt.toUtc().toIso8601String(),
   });
+  @override
   Future<void> shareMaterial({required String title, required String url}) =>
       toolAction(ClassroomToolAction.materialShare, {
         'title': title,
@@ -308,6 +317,7 @@ class ClassroomSession {
     await shareMaterial(title: material.title, url: material.url);
   }
 
+  @override
   Future<void> startTimer({
     required String title,
     required Duration duration,
@@ -315,11 +325,14 @@ class ClassroomSession {
     'title': title,
     'seconds': duration.inSeconds,
   });
+  @override
   Future<void> stopTimer() => toolAction(ClassroomToolAction.timerStop, {});
+  @override
   Future<void> extendTimer(Duration duration) => toolAction(
     ClassroomToolAction.timerExtend,
     {'seconds': duration.inSeconds},
   );
+  @override
   Future<void> publishActivity({
     required ClassroomActivityKind kind,
     required String title,
@@ -331,10 +344,12 @@ class ClassroomSession {
     'options': options,
     if (correctOption != null) 'correctOption': correctOption,
   });
+  @override
   Future<void> answerActivity(String activityId, int option) => toolAction(
     ClassroomToolAction.activityAnswer,
     {'activityId': activityId, 'option': option},
   );
+  @override
   Future<void> closeActivity(String activityId) =>
       toolAction(ClassroomToolAction.activityClose, {'activityId': activityId});
   late final AnnotationSession annotations = AnnotationSession(this);

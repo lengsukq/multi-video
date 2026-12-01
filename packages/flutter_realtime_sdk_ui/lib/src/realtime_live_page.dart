@@ -21,6 +21,7 @@ class RealtimeLivePage extends StatefulWidget {
     this.header,
     this.showChat = true,
     this.showLiveInteractions = true,
+    this.showTeachingTools = true,
     this.showProvider = false,
   });
 
@@ -36,6 +37,7 @@ class RealtimeLivePage extends StatefulWidget {
   final Widget? header;
   final bool showChat;
   final bool showLiveInteractions;
+  final bool showTeachingTools;
   final bool showProvider;
 
   @override
@@ -58,6 +60,7 @@ class _RealtimeLivePageState extends State<RealtimeLivePage> {
   bool _cleanScreen = false;
   BoxFit _liveVideoFitOverride = BoxFit.contain;
   int _modalOcclusionCount = 0;
+  final _messageCenter = RealtimeRoomMessageCenterController();
   late DateTime _enteredAt;
 
   @override
@@ -135,6 +138,7 @@ class _RealtimeLivePageState extends State<RealtimeLivePage> {
     unawaited(_roomEndSubscription?.cancel());
     unawaited(_roomSnapshotEndSubscription?.cancel());
     _whiteboardTools.dispose();
+    _messageCenter.dispose();
     super.dispose();
   }
 
@@ -261,6 +265,14 @@ class _RealtimeLivePageState extends State<RealtimeLivePage> {
               : const RealtimeManagedParticipantList(),
         ),
       ),
+    );
+  }
+
+  Future<void> _openTeachingTools(BuildContext context) async {
+    final session = widget.room.teachingTools;
+    if (session == null) return;
+    await _withModalOcclusion(
+      () => showRealtimeTeachingToolsSheet(context, session: session),
     );
   }
 
@@ -443,6 +455,17 @@ class _RealtimeLivePageState extends State<RealtimeLivePage> {
                           ),
                           onToggleCleanScreen: () =>
                               setState(() => _cleanScreen = true),
+                          onOpenTeachingTools:
+                              widget.showTeachingTools &&
+                                  widget.room.teachingTools?.state?.tools !=
+                                      null
+                              ? () => unawaited(_openTeachingTools(context))
+                              : null,
+                          messageCenter:
+                              widget.showTeachingTools &&
+                                  widget.room.teachingTools != null
+                              ? _messageCenter
+                              : null,
                           onOpenHostTools: isHost
                               ? () => _openHostToolsSheet(context)
                               : null,
@@ -467,6 +490,8 @@ class _RealtimeLivePageState extends State<RealtimeLivePage> {
                             RealtimeRoomEventOverlay(
                               room: widget.room,
                               showClassroom: false,
+                              showTeachingTools: widget.showTeachingTools,
+                              messageCenter: _messageCenter,
                             ),
                           ],
                         ),

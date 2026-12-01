@@ -80,8 +80,8 @@ class RealtimeRoom implements MediaBackgroundEffectsController {
       onFailure: _reportFailure,
     );
     _lastLocalScreenSharing = media.snapshot.localScreenShareEnabled;
-    _mediaEventSubscription = media.session.events.listen(_onMediaEvent);
-    _mediaStateSubscription = media.session.states.listen(_onMediaState);
+    _mediaEventSubscription = media.events.listen(_onMediaEvent);
+    _mediaStateSubscription = media.states.listen(_onMediaState);
     if (_screenCaptureProtection != null) {
       media.beforeLocalScreenShareStart = _prepareForLocalScreenShareStart;
       _localShareStartingSubscription = media.localScreenShareStartingChanges
@@ -143,7 +143,7 @@ class RealtimeRoom implements MediaBackgroundEffectsController {
     return _interactions ??= DefaultInteractionSession(
       roomCode: media.roomCode,
       senderId: media.participantId,
-      transport: MediaInteractionTransport(media.session),
+      transport: MediaInteractionTransport.forRoom(media),
       controlPlane: interactionControlPlane,
       revisionTransport: interactionRevisionTransport,
     );
@@ -536,6 +536,7 @@ class RealtimeRoom implements MediaBackgroundEffectsController {
   ]) => recording.describeCloudRecording(options);
 
   void _onMediaState(MediaSessionState state) {
+    if (media.isSwitchingRole && state.isTerminal) return;
     _emitState();
     if (_disposed ||
         (state != MediaSessionState.ended &&

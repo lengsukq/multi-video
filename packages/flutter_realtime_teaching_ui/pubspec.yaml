@@ -1,0 +1,21 @@
+name: flutter_realtime_teaching_ui
+description: Shared provider-neutral teaching widgets.
+version: 0.1.0
+publish_to: none
+environment:
+  sdk: ^3.12.0
+  flutter: ">=3.47.0"
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_realtime_teaching_core:
+    path: ../flutter_realtime_teaching_core
+  flutter_realtime_media_ui:
+    path: ../flutter_realtime_media_ui
+  url_launcher: ^6.3.2
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^5.0.0
+flutter:
+  uses-material-design: true

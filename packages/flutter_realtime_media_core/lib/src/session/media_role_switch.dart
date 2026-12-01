@@ -6,6 +6,27 @@ import 'media_session.dart';
 typedef MediaRoleChangeCallback =
     Future<MediaJoinInfo> Function(MediaRole targetRole);
 
+/// Actual availability of an in-place transition, including runtime support.
+abstract interface class MediaRoleSwitchAvailability {
+  bool get supportsRoleSwitch;
+}
+
+/// Explicit opt-in for adapters that can safely recreate a media connection
+/// with refreshed credentials while retaining the logical room identity.
+abstract interface class MediaRoleReconnectFactory {
+  bool get supportsRoleReconnect;
+}
+
+/// Prepares the replacement before disconnecting the current media connection.
+typedef MediaRoleReconnect =
+    Future<MediaRoleConnection> Function(MediaRole target);
+
+class MediaRoleConnection {
+  const MediaRoleConnection(this.session, this.joinInfo);
+  final MediaSession session;
+  final MediaJoinInfo joinInfo;
+}
+
 /// Optional capability for sessions that support live role transitions (such as
 /// promoting a livestream viewer to co-host or returning to viewer).
 abstract interface class MediaRoleSwitchable {

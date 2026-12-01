@@ -25,7 +25,7 @@ export function createTrtcProvider({
     Number.isInteger(ttlSeconds) && ttlSeconds >= 60 && ttlSeconds <= 90 * 24 * 60 * 60;
 
   function supportsRole(role: MediaRole, entry: TrtcRoomEntry | null = null): boolean {
-    return !entry || entry.scene === sceneForRole(role);
+    return !entry || (entry.scene === 'live' || role === 'participant');
   }
 
   function roleError(entry: TrtcRoomEntry, role: MediaRole): string {
@@ -44,6 +44,7 @@ export function createTrtcProvider({
       contractVersion, provider: 'trtc', role, roomCode: entry.roomCode,
       participantId: attendee.attendeeId, displayName: attendee.externalUserId,
       trtc: {
+        scene: entry.scene,
         sdkAppId, strRoomId: entry.providerRoomName, userId: attendee.attendeeId,
         userSig, privateMapKey, expiresAtMs: Date.now() + ttlSeconds * 1000,
       },

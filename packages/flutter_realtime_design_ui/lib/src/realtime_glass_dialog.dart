@@ -10,6 +10,7 @@ class RealtimeGlassDialog extends StatelessWidget {
     this.iconBackground = RealtimeUiTokens.primarySubtle,
     this.actions = const [],
     this.maxWidth = 480,
+    this.stickyActions = false,
   });
 
   final Widget title;
@@ -19,6 +20,9 @@ class RealtimeGlassDialog extends StatelessWidget {
   final Color iconBackground;
   final List<Widget> actions;
   final double maxWidth;
+
+  /// Keep confirmation controls reachable while long form content scrolls.
+  final bool stickyActions;
 
   @override
   Widget build(BuildContext context) {
@@ -41,61 +45,86 @@ class RealtimeGlassDialog extends StatelessWidget {
               child: Material(
                 type: MaterialType.transparency,
                 child: LayoutBuilder(
-                  builder: (context, constraints) => SingleChildScrollView(
-                    child: Column(
+                  builder: (context, constraints) {
+                    final header = Row(
+                      children: [
+                        if (icon != null) ...[
+                          Container(
+                            width: 44,
+                            height: 44,
+                            decoration: BoxDecoration(
+                              color: iconBackground,
+                              borderRadius: BorderRadius.circular(
+                                RealtimeUiTokens.compactRadius,
+                              ),
+                            ),
+                            child: Icon(icon, color: iconColor, size: 22),
+                          ),
+                          const SizedBox(width: 12),
+                        ],
+                        Expanded(
+                          child: DefaultTextStyle(
+                            style: Theme.of(context).textTheme.titleLarge!
+                                .copyWith(
+                                  color: RealtimeStyle.of(context).text,
+                                  fontSize: 18,
+                                  fontWeight: FontWeight.w800,
+                                  letterSpacing: -0.2,
+                                ),
+                            child: title,
+                          ),
+                        ),
+                      ],
+                    );
+                    final footer = Wrap(
+                      alignment: WrapAlignment.end,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: actions,
+                    );
+                    final body = Column(
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Row(
-                          children: [
-                            if (icon != null) ...[
-                              Container(
-                                width: 44,
-                                height: 44,
-                                decoration: BoxDecoration(
-                                  color: iconBackground,
-                                  borderRadius: BorderRadius.circular(
-                                    RealtimeUiTokens.compactRadius,
-                                  ),
-                                ),
-                                child: Icon(icon, color: iconColor, size: 22),
-                              ),
-                              const SizedBox(width: 12),
-                            ],
-                            Expanded(
-                              child: DefaultTextStyle(
-                                style: Theme.of(context).textTheme.titleLarge!
-                                    .copyWith(
-                                      color: RealtimeStyle.of(context).text,
-                                      fontSize: 18,
-                                      fontWeight: FontWeight.w800,
-                                      letterSpacing: -0.2,
-                                    ),
-                                child: title,
-                              ),
-                            ),
-                          ],
-                        ),
+                        header,
                         const SizedBox(height: 16),
-                        ConstrainedBox(
-                          constraints: BoxConstraints(
-                            maxHeight: constraints.maxHeight,
+                        if (stickyActions)
+                          content
+                        else
+                          ConstrainedBox(
+                            constraints: BoxConstraints(
+                              maxHeight: constraints.maxHeight,
+                            ),
+                            child: content,
                           ),
-                          child: content,
-                        ),
-                        if (actions.isNotEmpty) ...[
-                          const SizedBox(height: 20),
-                          Wrap(
-                            alignment: WrapAlignment.end,
-                            crossAxisAlignment: WrapCrossAlignment.center,
-                            spacing: 8,
-                            runSpacing: 8,
-                            children: actions,
-                          ),
-                        ],
                       ],
-                    ),
-                  ),
+                    );
+                    if (stickyActions && actions.isNotEmpty) {
+                      return Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Flexible(child: SingleChildScrollView(child: body)),
+                          const SizedBox(height: 12),
+                          footer,
+                        ],
+                      );
+                    }
+                    return SingleChildScrollView(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          body,
+                          if (actions.isNotEmpty) ...[
+                            const SizedBox(height: 20),
+                            footer,
+                          ],
+                        ],
+                      ),
+                    );
+                  },
                 ),
               ),
             ),

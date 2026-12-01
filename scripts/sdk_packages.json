@@ -40,6 +40,9 @@
   "flutter_realtime_sdk_runtime",
   "flutter_realtime_sdk_ui",
   "flutter_realtime_shared_content_preset",
+  "flutter_realtime_teaching_core",
+  "flutter_realtime_teaching_preset",
+  "flutter_realtime_teaching_ui",
   "flutter_realtime_video_effects",
   "flutter_realtime_whiteboard_core",
   "flutter_realtime_whiteboard_ui"

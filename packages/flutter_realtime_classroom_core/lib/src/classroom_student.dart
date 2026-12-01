@@ -1,7 +1,9 @@
 import 'package:flutter_realtime_foundation/flutter_realtime_foundation.dart';
+import 'package:flutter_realtime_teaching_core/flutter_realtime_teaching_core.dart'
+    show TeachingParticipant;
 import 'classroom_role.dart';
 
-class ClassroomStudent {
+class ClassroomStudent implements TeachingParticipant {
   const ClassroomStudent({
     required this.userId,
     required this.participantId,
@@ -14,7 +16,12 @@ class ClassroomStudent {
     this.cameraOn,
     this.avatarUrl,
   });
-  final String userId, participantId, displayName;
+  @override
+  final String userId;
+  final String participantId;
+  @override
+  final String displayName;
+  @override
   final String? avatarUrl;
   final bool online, handRaised, canSpeak;
   final ClassroomRole role;

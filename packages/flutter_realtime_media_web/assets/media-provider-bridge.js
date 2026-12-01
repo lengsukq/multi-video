@@ -47,7 +47,7 @@
   function createAgoraSession(session, context) {
     const { global, StageEvents, createSdkProcessedVideo, parsePayload, providerBlock, emit, emitState, addParticipant, removeParticipant, addVideoTrack, removeVideoTrack, emitMessage, publishSnapshot, reportError, createSession, join, leave, dispose, startStats, stopStats, effectsTrack, command, listDevices, makeVideoElement, attachStreamTrack, getTrackAttachment, requireSession } = context;
     const info = providerBlock(session, "agora");
-    const live = session.role !== "participant";
+    const live = session.payload.roomMode === "broadcast" || session.role !== "participant";
     const client = AgoraRTC.createClient({ mode: live ? "live" : "rtc", codec: "vp8" });
     const screenShareTopic = "_flutter_realtime.screen_share.v1";
     let screenShareSignalTimer = null;
@@ -560,7 +560,7 @@
     });
     session.driver = {
       async join() {
-        const live = session.role !== "participant";
+        const live = info.scene === "live" || session.payload.roomMode === "broadcast" || session.role !== "participant";
         await trtc.enterRoom({
           sdkAppId: Number(info.sdkAppId),
           strRoomId: info.strRoomId,
@@ -753,7 +753,7 @@
     engine.on("error", (error) => reportError(session, error));
     session.driver = {
       async join() {
-        if (session.role === "participant") engine.setChannelProfile(profile.AliRtcSdkCommunication);
+        if (session.role === "participant" && info.scene !== "live" && session.payload.roomMode !== "broadcast") engine.setChannelProfile(profile.AliRtcSdkCommunication);
         else {
           engine.setChannelProfile(profile.AliRtcInteractiveLive);
           await engine.setClientRole(session.role === "viewer" ? roles.AliRtcSdkLive : roles.AliRtcSdkInteractive);

@@ -44,6 +44,7 @@ Realtime createDemoRealtime(
   tokenProvider: appToken.trim().isEmpty ? null : () async => appToken,
   featurePlugins: const [
     ClassroomPreset(),
+    TeachingPreset(),
     SharedContentPreset(),
     SystemAnnotationPreset(),
     LivePreset(),

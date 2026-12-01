@@ -40,7 +40,7 @@ export function createArtcSession(session, context) {
     engine.on('error', (error) => reportError(session, error));
     session.driver = {
       async join() {
-        if (session.role === 'participant') engine.setChannelProfile(profile.AliRtcSdkCommunication);
+        if (session.role === 'participant' && info.scene !== 'live' && session.payload.roomMode !== 'broadcast') engine.setChannelProfile(profile.AliRtcSdkCommunication);
         else {
           engine.setChannelProfile(profile.AliRtcInteractiveLive);
           await engine.setClientRole(session.role === 'viewer' ? roles.AliRtcSdkLive : roles.AliRtcSdkInteractive);

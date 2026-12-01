@@ -1,5 +1,8 @@
 library;
 
+export 'package:flutter_realtime_teaching_core/flutter_realtime_teaching_core.dart'
+    show TeachingParticipant, TeachingToolSnapshot, TeachingToolSession;
+
 export 'src/classroom.dart';
 export 'src/classroom_event.dart';
 

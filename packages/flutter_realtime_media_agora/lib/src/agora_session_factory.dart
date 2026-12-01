@@ -5,9 +5,12 @@ import 'agora_join_info.dart';
 import 'agora_media_session.dart';
 
 /// Registers Agora as a provider for MediaClient.
-class AgoraSessionFactory implements MediaSessionFactory {
+class AgoraSessionFactory implements MediaSessionFactory, MediaRoleReconnectFactory {
   const AgoraSessionFactory({this.engineFactory});
   final agora.RtcEngine Function()? engineFactory;
+
+  @override
+  bool get supportsRoleReconnect => true;
 
   @override
   String get providerId => AgoraJoinInfo.providerIdValue;

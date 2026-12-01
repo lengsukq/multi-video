@@ -6,8 +6,9 @@ import 'package:flutter_realtime_room_ui/flutter_realtime_room_ui.dart'
     show RealtimeRoomUiAction;
 import 'package:flutter_realtime_live_preset/flutter_realtime_live_preset.dart';
 import 'package:flutter_realtime_classroom_preset/flutter_realtime_classroom_preset.dart';
+import 'package:flutter_realtime_teaching_preset/flutter_realtime_teaching_preset.dart';
 import 'package:flutter_realtime_sdk_runtime/flutter_realtime_sdk_runtime.dart'
-    show Cleanup, MediaRole, RealtimeRoomControls;
+    show Cleanup, MediaRole, MediaSessionState, RealtimeRoomControls;
 
 class RealtimeRoomUiController extends room_ui.RealtimeRoomUiController {
   RealtimeRoomUiController(
@@ -15,12 +16,12 @@ class RealtimeRoomUiController extends room_ui.RealtimeRoomUiController {
     super.initialCameraPosition,
     super.onActionError,
   }) {
-    _classroomSubscription = room.classroom?.states
+    _classroomSubscription = room.teachingTools?.states
         .map<Object?>((_) => null)
         .listen((_) {
           if (!isDisposed) notifyListeners();
         });
-    _classroomErrors = room.classroom?.errors.listen(reportActionError);
+    _classroomErrors = room.teachingTools?.errors.listen(reportActionError);
     _liveErrors = room.liveInteractions?.errors.listen(reportActionError);
     _liveState = room.liveInteractions?.state;
     _liveSubscription = room.liveInteractions?.states.listen((state) {
@@ -87,6 +88,7 @@ class RealtimeRoomUiController extends room_ui.RealtimeRoomUiController {
   int get receivedLikeCount => _receivedLikeCount;
   bool get canRequestCohost =>
       _liveState?.cohostSupported == true &&
+      (room.canSwitchMediaRole || selfCohostStatus == LiveCohostStatus.requested || selfCohostStatus == LiveCohostStatus.active || selfCohostStatus == LiveCohostStatus.approved) &&
       room.media.role != MediaRole.host &&
       _liveState?.selfUserId != _liveState?.recipientId;
   LiveCohostStatus get selfCohostStatus =>
@@ -100,7 +102,7 @@ class RealtimeRoomUiController extends room_ui.RealtimeRoomUiController {
             state.selfCohostStatus == LiveCohostStatus.active)
         ? MediaRole.participant
         : MediaRole.viewer;
-    if (room.media.role == target) {
+    if (room.media.role == target && room.snapshot.state == MediaSessionState.connected) {
       _failedCohostRole = null;
       return;
     }
@@ -168,16 +170,16 @@ class RealtimeRoomUiController extends room_ui.RealtimeRoomUiController {
   }
 
   ClassroomState? get classroomState => room.classroom?.state;
+  ClassroomState? get teachingState => room.teachingSession?.state;
   bool get canRaiseHand => classroomState?.capabilities.canRaiseHand == true;
   bool get canManageQuestions =>
-      classroomState?.capabilities.canManageQuestions == true;
-  bool get canAskQuestion =>
-      classroomState?.capabilities.canAskQuestion == true;
+      teachingState?.capabilities.canManageQuestions == true;
+  bool get canAskQuestion => teachingState?.capabilities.canAskQuestion == true;
   bool get canGrantSpeak => classroomState?.capabilities.canGrantSpeak == true;
   bool get canViewClassroomRoster =>
       classroomState?.capabilities.canViewRoster == true;
   bool get canManageClassroomNotes =>
-      classroomState?.isTeacher == true && classroomState?.notes != null;
+      teachingState?.isTeacher == true && teachingState?.notes != null;
 
   Future<void> addClassroomNote(
     String text, {
@@ -187,7 +189,11 @@ class RealtimeRoomUiController extends room_ui.RealtimeRoomUiController {
     if (!canManageClassroomNotes) return;
     await execute(
       RealtimeRoomUiAction.classroom,
-      () => room.classroom!.addNote(text, chapter: chapter, isPublic: isPublic),
+      () => room.teachingSession!.addNote(
+        text,
+        chapter: chapter,
+        isPublic: isPublic,
+      ),
     );
   }
 
@@ -195,7 +201,7 @@ class RealtimeRoomUiController extends room_ui.RealtimeRoomUiController {
     if (!canManageClassroomNotes) return;
     await execute(
       RealtimeRoomUiAction.classroom,
-      () => room.classroom!.publishMinutes(text),
+      () => room.teachingSession!.publishMinutes(text),
     );
   }
 
@@ -207,7 +213,7 @@ class RealtimeRoomUiController extends room_ui.RealtimeRoomUiController {
     if (!canManageClassroomNotes) return;
     await execute(
       RealtimeRoomUiAction.classroom,
-      () => room.classroom!.updateNote(id, text, isPublic: isPublic),
+      () => room.teachingSession!.updateNote(id, text, isPublic: isPublic),
     );
   }
 
@@ -215,7 +221,7 @@ class RealtimeRoomUiController extends room_ui.RealtimeRoomUiController {
     if (!canManageClassroomNotes) return;
     await execute(
       RealtimeRoomUiAction.classroom,
-      () => room.classroom!.deleteNote(id),
+      () => room.teachingSession!.deleteNote(id),
     );
   }
 
@@ -243,7 +249,7 @@ class RealtimeRoomUiController extends room_ui.RealtimeRoomUiController {
   }
 
   Future<void> askClassroomQuestion(String question) async {
-    final classroom = room.classroom;
+    final classroom = room.teachingSession;
     if (classroom == null || !canAskQuestion || question.trim().isEmpty) return;
     await execute(
       RealtimeRoomUiAction.classroom,
@@ -252,7 +258,7 @@ class RealtimeRoomUiController extends room_ui.RealtimeRoomUiController {
   }
 
   Future<void> answerClassroomQuestion(String id, String answer) async {
-    final classroom = room.classroom;
+    final classroom = room.teachingSession;
     if (classroom == null || !canManageQuestions || answer.trim().isEmpty) {
       return;
     }
@@ -263,7 +269,7 @@ class RealtimeRoomUiController extends room_ui.RealtimeRoomUiController {
   }
 
   Future<void> resolveClassroomQuestion(String id) async {
-    final classroom = room.classroom;
+    final classroom = room.teachingSession;
     if (classroom == null || !canManageQuestions) return;
     await execute(
       RealtimeRoomUiAction.classroom,

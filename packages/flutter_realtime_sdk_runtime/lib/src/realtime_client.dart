@@ -414,8 +414,8 @@ class RealtimeClient {
               )
             : room.session.capabilities.canSendData &&
                   room.session.capabilities.canReceiveData
-            ? MediaInteractionRevisionTransport(
-                room.session,
+            ? MediaInteractionRevisionTransport.forRoom(
+                room,
                 roomCode: room.roomCode,
               )
             : null,

@@ -19,6 +19,7 @@ class RealtimeRoomView extends StatelessWidget {
     this.participantBuilder,
     this.onLeave,
     this.showClassroom = true,
+    this.showTeachingTools = true,
     this.showLiveInteractions = true,
     this.showAnnotations = true,
     this.loadImagePresets,
@@ -32,6 +33,7 @@ class RealtimeRoomView extends StatelessWidget {
   final MediaParticipantBuilder? participantBuilder;
   final VoidCallback? onLeave;
   final bool showClassroom;
+  final bool showTeachingTools;
   final bool showLiveInteractions;
   final bool showAnnotations;
   final Future<List<MediaBackgroundImagePreset>> Function()? loadImagePresets;
@@ -72,6 +74,7 @@ class RealtimeRoomView extends StatelessWidget {
         showChat: config.showChat,
         showProvider: config.showProvider,
         showLiveInteractions: showLiveInteractions,
+        showTeachingTools: showTeachingTools,
       );
     }
     return RealtimeMeetingPage(
@@ -88,6 +91,7 @@ class RealtimeRoomView extends StatelessWidget {
       showProvider: config.showProvider,
       showRtcDataMessages: config.showRtcDataMessages,
       showClassroom: showClassroom,
+      showTeachingTools: showTeachingTools,
       showAnnotations: showAnnotations,
       onCustomReaction: onCustomReaction,
       stageOverlayBuilder: stageOverlayBuilder,

@@ -55,7 +55,7 @@ export function createTrtcSession(session, context) {
     });
     session.driver = {
       async join() {
-        const live = session.role !== 'participant';
+        const live = info.scene === 'live' || session.payload.roomMode === 'broadcast' || session.role !== 'participant';
         await trtc.enterRoom({
           sdkAppId: Number(info.sdkAppId),
           strRoomId: info.strRoomId,

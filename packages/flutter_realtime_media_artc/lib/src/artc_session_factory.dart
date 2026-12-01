@@ -6,7 +6,7 @@ import 'artc_join_info.dart';
 import 'artc_media_session.dart';
 
 /// Creates optional Alibaba Cloud ARTC sessions without affecting other adapters.
-class ArtcSessionFactory implements MediaSessionFactory, MediaPreJoinProbe {
+class ArtcSessionFactory implements MediaSessionFactory, MediaRoleReconnectFactory, MediaPreJoinProbe {
   const ArtcSessionFactory({
     this.engineFactory = createNativeArtcEngine,
     this.availabilityProbe = probeNativeArtcAvailability,
@@ -15,6 +15,9 @@ class ArtcSessionFactory implements MediaSessionFactory, MediaPreJoinProbe {
   /// Native factory defaults to ARTC's singleton engine. Tests may inject a fake.
   final ArtcEngineFactory engineFactory;
   final ArtcAvailabilityProbe availabilityProbe;
+
+  @override
+  bool get supportsRoleReconnect => true;
 
   @override
   String get providerId => ArtcJoinInfo.providerIdValue;

@@ -41,6 +41,10 @@
   ],
   [
     "GET",
+    "/rooms/:code/recording/export/:ticket"
+  ],
+  [
+    "GET",
     "/rooms/discover"
   ],
   [
@@ -176,10 +180,6 @@
     "/rooms/:code/participants/remove"
   ],
   [
-    "GET",
-    "/rooms/:code/recording/export/:ticket"
-  ],
-  [
     "POST",
     "/rooms/:code/recording/download"
   ],
@@ -194,6 +194,14 @@
   [
     "POST",
     "/rooms/:code/recording/stop"
+  ],
+  [
+    "POST",
+    "/rooms/:code/teaching/action"
+  ],
+  [
+    "POST",
+    "/rooms/:code/teaching/snapshot"
   ],
   [
     "POST",

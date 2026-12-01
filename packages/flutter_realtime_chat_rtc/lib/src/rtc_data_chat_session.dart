@@ -22,6 +22,7 @@ class RtcDataChatSession implements ChatSession, ChatSessionIdentity {
     String topic = rtcDataChatTopic,
   }) => RtcDataChatSession.forSession(
     session: room.session,
+    room: room,
     roomCode: room.roomCode,
     participantId: room.participantId,
     userId: userId,
@@ -36,6 +37,7 @@ class RtcDataChatSession implements ChatSession, ChatSessionIdentity {
 
   RtcDataChatSession.forSession({
     required MediaSession session,
+    this._room,
     required this.roomCode,
     required String participantId,
     String? userId,
@@ -45,7 +47,7 @@ class RtcDataChatSession implements ChatSession, ChatSessionIdentity {
     this.maxMessages = 200,
     this.topic = rtcDataChatTopic,
   }) : _buffer = ChatMessageBuffer(maxMessages: maxMessages),
-       _media = session,
+       _initialMedia = session,
        _avatarUrl = RealtimeAvatarUrl.tryParse(avatarUrl),
        _participantId = participantId,
        _mediaProviderId = session.providerId,
@@ -55,7 +57,6 @@ class RtcDataChatSession implements ChatSession, ChatSessionIdentity {
          session.snapshot.localParticipant?.displayName,
          participantId,
        ),
-       role = _mapRole(session.role),
        _state = _mapState(session.state) {
     if (!canAttach(session)) {
       throw RealtimeException(
@@ -100,7 +101,9 @@ class RtcDataChatSession implements ChatSession, ChatSessionIdentity {
     }
   }
 
-  final MediaSession _media;
+  final MediaSession _initialMedia;
+  final MediaRoomSession? _room;
+  MediaSession get _media => _room?.session ?? _initialMedia;
   final String roomCode;
   final String _participantId;
   final String _mediaProviderId;
@@ -140,7 +143,7 @@ class RtcDataChatSession implements ChatSession, ChatSessionIdentity {
   String get localDisplayName => _displayName;
 
   @override
-  final ChatRole role;
+  ChatRole get role => _mapRole(_media.role);
 
   @override
   ChatCapabilities get capabilities => ChatCapabilities(
@@ -296,7 +299,7 @@ class RtcDataChatSession implements ChatSession, ChatSessionIdentity {
         _messageSubscription != null) {
       return;
     }
-    _stateSubscription = _media.states.listen(
+    _stateSubscription = (_room?.states ?? _media.states).listen(
       (state) => _setState(_mapState(state)),
       onError: (Object error, StackTrace stackTrace) {
         if (_disposed) return;
@@ -308,7 +311,7 @@ class RtcDataChatSession implements ChatSession, ChatSessionIdentity {
         _setState(ChatConnectionState.failed);
       },
     );
-    _messageSubscription = _media.dataMessages.listen(
+    _messageSubscription = (_room?.dataMessages ?? _media.dataMessages).listen(
       (message) => _ingestMediaMessage(message),
       onError: (Object error, StackTrace stackTrace) {
         if (_disposed) return;

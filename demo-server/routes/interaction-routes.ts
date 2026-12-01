@@ -4,6 +4,8 @@ import { applicationHandler } from './application-handler.ts';
 import {
   postClassroomAction,
   postClassroomSnapshot,
+  postTeachingAction,
+  postTeachingSnapshot,
   postContentAction,
   postContentSnapshot,
   postLiveCohostCancel,
@@ -23,6 +25,8 @@ export function registerInteractionRoutes(app: Express, dependencies: Interactio
   const applicationDependencies = dependencies;
   app.post('/rooms/:code/classroom/snapshot', applicationHandler(postClassroomSnapshot, applicationDependencies));
   app.post('/rooms/:code/classroom/action', applicationHandler(postClassroomAction, applicationDependencies));
+  app.post('/rooms/:code/teaching/snapshot', applicationHandler(postTeachingSnapshot, applicationDependencies));
+  app.post('/rooms/:code/teaching/action', applicationHandler(postTeachingAction, applicationDependencies));
   app.post('/rooms/:code/content/snapshot', applicationHandler(postContentSnapshot, applicationDependencies));
   app.post('/rooms/:code/content/action', applicationHandler(postContentAction, applicationDependencies));
   app.post('/rooms/:code/live/snapshot', applicationHandler(postLiveSnapshot, applicationDependencies));

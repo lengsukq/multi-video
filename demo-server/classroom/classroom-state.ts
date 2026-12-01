@@ -49,6 +49,24 @@ const fail = (message: string, code = 'invalid-argument', status = 400): never =
   throw new ProviderOperationError(status, code, message);
 };
 
+// Only business-tool commands are exposed by the teaching endpoint. Media
+// permissions and shared-content commands retain their separate authorities.
+const teachingActions = new Set([
+  'tool.notice.publish', 'tool.homework.publish', 'tool.material.share',
+  'tool.timer.start', 'tool.timer.extend', 'tool.timer.stop',
+  'tool.activity.publish', 'tool.activity.answer', 'tool.activity.close',
+  'note.add', 'note.update', 'note.delete',
+  'question.ask', 'question.answer', 'question.resolve', 'feedback.send',
+]);
+type InteractionScope = 'classroom' | 'teaching';
+const isTeachingAction = (action: string) => teachingActions.has(action);
+
+function assertInteractionRoom(entry: RoomEntry, scope: InteractionScope): void {
+  if (entry.roomMode === 'meeting') return;
+  if (scope === 'teaching' && entry.roomMode === 'broadcast') return;
+  fail(scope === 'classroom' ? 'Classroom requires a meeting room' : 'Unsupported teaching room mode', 'unsupported-feature', 400);
+}
+
 /** In-memory reference backend. This does not claim persistence across restarts. */
 export class ClassroomStateDirectory {
   private readonly rooms = new WeakMap<RoomEntry, State>();
@@ -170,7 +188,15 @@ export class ClassroomStateDirectory {
   }
 
   snapshot(entry: RoomEntry, isTeacher: boolean, selfUserId = '') {
-    if (entry.roomMode !== 'meeting') fail('Classroom requires a meeting room', 'unsupported-feature', 400);
+    return this.snapshotForScope(entry, isTeacher, selfUserId, 'classroom');
+  }
+
+  teachingSnapshot(entry: RoomEntry, isManager: boolean, selfUserId: string) {
+    return this.snapshotForScope(entry, isManager, selfUserId, 'teaching');
+  }
+
+  private snapshotForScope(entry: RoomEntry, isTeacher: boolean, selfUserId: string, scope: InteractionScope) {
+    assertInteractionRoom(entry, scope);
     const state = this.get(entry);
     const attendees = new Map<string, RoomAttendee>();
     let changed = false;
@@ -228,7 +254,7 @@ export class ClassroomStateDirectory {
       participantId: attendees.get(person.userId)?.attendeeId ?? person.participantId,
       displayName: person.displayName,
       ...(person.avatarUrl ? {avatarUrl: person.avatarUrl} : {}),
-      role: entry.classroomTeacherUserId === person.userId ? 'teacher' : 'student',
+      role: entry.classroomTeacherUserId === person.userId || (entry.roomMode === 'broadcast' && attendees.get(person.userId)?.role === 'host') ? 'teacher' : 'student',
       online: person.online,
       handRaised: state.raised.has(person.userId),
       canSpeak: state.grants.has(person.userId),
@@ -251,7 +277,7 @@ export class ClassroomStateDirectory {
       notesPersistence: this.store ? 'file' : 'session',
       tools: this.toolsSnapshot(entry, isTeacher, selfUserId),
       attendance: [...state.seenStudents.values()]
-        .filter(person => person.userId !== entry.classroomTeacherUserId && (isTeacher || person.userId === selfUserId))
+        .filter(person => person.userId !== entry.classroomTeacherUserId && !(entry.roomMode === 'broadcast' && attendees.get(person.userId)?.role === 'host') && (isTeacher || person.userId === selfUserId))
         .map(person => ({ userId: person.userId, displayName: person.displayName,
           ...(person.avatarUrl ? {avatarUrl: person.avatarUrl} : {}),
           online: person.online, firstJoinedAt: person.firstJoinedAt ?? null,
@@ -282,16 +308,26 @@ export class ClassroomStateDirectory {
     return { ...snapshot, content: { ...snapshot.content, canShareScreen: entry.meetingMode === 'standard' || isTeacher, canAnnotateScreen: entry.meetingMode === 'standard' ? Boolean(participant && tools.mode === 'screen' && tools.annotation.participantId === participant.attendeeId) : isTeacher } };
   }
 
-  act(
+  act(entry: RoomEntry, requester: RoomAttendee, isTeacher: boolean, raw: Record<string, unknown>) {
+    return this.actForScope(entry, requester, isTeacher, raw, 'classroom');
+  }
+
+  teachingAct(entry: RoomEntry, requester: RoomAttendee, isManager: boolean, raw: Record<string, unknown>) {
+    return this.actForScope(entry, requester, isManager, raw, 'teaching');
+  }
+
+  private actForScope(
     entry: RoomEntry, requester: RoomAttendee, isTeacher: boolean,
-    raw: Record<string, unknown>,
+    raw: Record<string, unknown>, scope: InteractionScope,
   ) {
-    if (entry.roomMode !== 'meeting') fail('Classroom requires a meeting room', 'unsupported-feature', 400);
+    assertInteractionRoom(entry, scope);
+    const teaching = scope === 'teaching';
     const state = this.get(entry);
     const userId = requester.userId ?? requester.externalUserId;
     if (!userId) fail('Unknown user identity', 'forbidden', 403);
     const action = String(raw.action ?? '');
-    if (entry.meetingMode === 'standard' && !action.startsWith('tool.content.') && !action.startsWith('tool.annotation.') && !action.startsWith('tool.whiteboard.')) fail('Teaching is disabled in standard meetings', 'unsupported-feature', 400);
+    if (!teaching && entry.meetingMode === 'standard' && !action.startsWith('tool.content.') && !action.startsWith('tool.annotation.') && !action.startsWith('tool.whiteboard.')) fail('Teaching is disabled in standard meetings', 'unsupported-feature', 400);
+    if (teaching && !isTeachingAction(action)) fail('Unsupported teaching action', 'unsupported-feature', 400);
     if ((isTeacher || userId === entry.classroomTeacherUserId) && ['hand.raise', 'hand.lower', 'question.ask'].includes(action)) fail('Only students can perform this action', 'forbidden', 403);
     const teacherOnly = new Set(['speak.grant', 'speak.revoke', 'question.answer', 'question.resolve', 'note.add', 'note.update', 'note.delete']);
     if (teacherOnly.has(action) && !isTeacher) fail('Teacher permission required', 'forbidden', 403);
@@ -326,7 +362,7 @@ export class ClassroomStateDirectory {
       if (previous && previous !== operationKey) {
         fail('Reused eventId with different payload', 'idempotency-conflict', 409);
       }
-      if (previous) return this.snapshot(entry, isTeacher, userId);
+      if (previous) return this.snapshotForScope(entry, isTeacher, userId, scope);
     }
     let changed = false;
     switch (action) {
@@ -472,7 +508,7 @@ export class ClassroomStateDirectory {
               (tools.mode !== 'screen' || tools.annotation.participantId !== requester.attendeeId)) {
             fail('Only the current screen sharer can annotate', 'forbidden', 403);
           }
-          if (entry.meetingMode === 'standard' && !isTeacher) {
+          if (!teaching && entry.meetingMode === 'standard' && !isTeacher) {
             let data: unknown;
             try { data = JSON.parse(String(raw.payload ?? '{}')); } catch { fail('Invalid tool payload'); }
             if (!data || typeof data !== 'object' || Array.isArray(data)) fail('Invalid tool payload');
@@ -498,7 +534,7 @@ export class ClassroomStateDirectory {
     }
     if (changed) state.revision++;
     if (changed || idempotency) this.persist(entry, state);
-    return this.snapshot(entry, isTeacher, userId);
+    return this.snapshotForScope(entry, isTeacher, userId, scope);
   }
 
   /** Presence history survives heartbeat pruning, which does not terminate RTC. */

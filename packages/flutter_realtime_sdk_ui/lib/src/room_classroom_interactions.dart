@@ -329,7 +329,7 @@ class RealtimeClassroomQuestions extends StatelessWidget {
     return ListenableBuilder(
       listenable: controller,
       builder: (context, _) {
-        final state = controller.classroomState;
+        final state = controller.teachingState;
         if (state == null) {
           return const Center(child: CircularProgressIndicator());
         }

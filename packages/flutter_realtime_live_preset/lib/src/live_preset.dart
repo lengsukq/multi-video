@@ -61,8 +61,8 @@ class LivePreset extends RealtimeFeaturePlugin<LiveInteractionSession> {
             roomCode: media.roomCode,
             eventType: 'live.interaction.changed',
           )
-        : MediaInteractionRevisionTransport(
-            media.session,
+        : MediaInteractionRevisionTransport.forRoom(
+            media,
             roomCode: media.roomCode,
             eventType: 'live.interaction.changed',
             topic: 'live.interaction.v1',

@@ -13,6 +13,7 @@ import 'provider_web_broadcast_viewer_session.dart';
 class ProviderWebSessionFactory
     implements
         MediaSessionFactory,
+        MediaRoleReconnectFactory,
         MediaBackgroundCapabilitiesProvider,
         MediaLocalPreviewFactory {
   ProviderWebSessionFactory(this.providerId)
@@ -24,6 +25,9 @@ class ProviderWebSessionFactory
 
   @override
   Set<MediaRole> get supportedRoles => profile.supportedRoles;
+
+  @override
+  bool get supportsRoleReconnect => const {'agora', 'trtc', 'artc'}.contains(providerId);
 
   @override
   MediaBackgroundCapabilities backgroundCapabilitiesFor(MediaRole role) {

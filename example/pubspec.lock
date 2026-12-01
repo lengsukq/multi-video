@@ -535,6 +535,27 @@ packages:
       relative: true
     source: path
     version: "0.1.0"
+  flutter_realtime_teaching_core:
+    dependency: transitive
+    description:
+      path: "../packages/flutter_realtime_teaching_core"
+      relative: true
+    source: path
+    version: "0.1.0"
+  flutter_realtime_teaching_preset:
+    dependency: transitive
+    description:
+      path: "../packages/flutter_realtime_teaching_preset"
+      relative: true
+    source: path
+    version: "0.1.0"
+  flutter_realtime_teaching_ui:
+    dependency: transitive
+    description:
+      path: "../packages/flutter_realtime_teaching_ui"
+      relative: true
+    source: path
+    version: "0.1.0"
   flutter_realtime_video_effects:
     dependency: "direct main"
     description:

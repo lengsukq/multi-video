@@ -6,6 +6,53 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
 void main() {
+  test(
+    'teaching route shares the authenticated classroom wire format',
+    () async {
+      final requests = <String>[];
+      final client = MockClient((request) async {
+        requests.add(request.url.path);
+        final body = jsonDecode(request.body) as Map<String, dynamic>;
+        expect(body['requesterParticipantId'], 'participant-1');
+        expect(body['participantCredential'], 'test-credential');
+        expect(body['roomOwnerCredential'], 'owner-credential');
+        if (request.url.path.endsWith('/action')) {
+          expect(body['action'], 'tool.timer.stop');
+        }
+        return http.Response(
+          jsonEncode({
+            'roomCode': 'class-1',
+            'role': 'teacher',
+            'revision': requests.length,
+            'students': <Object>[],
+            'questions': <Object>[],
+            'stats': <String, Object>{},
+            'tools': <String, Object>{},
+          }),
+          200,
+          headers: {'content-type': 'application/json'},
+        );
+      });
+      final repository = HttpClassroomRepository(
+        backendUrl: 'https://api.example.invalid',
+        roomCode: 'class-1',
+        participantId: 'participant-1',
+        participantCredential: 'test-credential',
+        roomOwnerCredential: 'owner-credential',
+        useTeachingEndpoint: true,
+        client: client,
+      );
+      addTearDown(repository.close);
+      expect((await repository.snapshot()).tools, isNotNull);
+      await repository.action(
+        ClassroomCommand.tool(ClassroomToolAction.timerStop, {}),
+      );
+      expect(requests, [
+        '/rooms/class-1/teaching/snapshot',
+        '/rooms/class-1/teaching/action',
+      ]);
+    },
+  );
   test('Web classroom commands generate valid unique event IDs', () async {
     final ids = <String>[];
     final client = MockClient((request) async {

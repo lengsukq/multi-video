@@ -418,6 +418,40 @@ class MediaClient {
       participantCredential: participantCredential,
       credentialRefresher: credentialRefresher,
     );
+    final reconnectFactory = factory is MediaRoleReconnectFactory
+        ? factory as MediaRoleReconnectFactory
+        : null;
+    final MediaRoleReconnect? roleReconnect =
+        response.json['roomMode'] == 'broadcast' &&
+            reconnectFactory?.supportsRoleReconnect == true
+        ? (target) async {
+            if (!factory.supportedRoles.contains(target)) {
+              throw const RealtimeException(
+                code: RealtimeErrorCode.unsupportedFeature,
+                message: 'Unsupported live role.',
+              );
+            }
+            final refreshed = await _refreshCredentials(
+              factory: factory,
+              currentJoinInfo: joinInfo,
+              participantCredential: participantCredential,
+              provisioner: credentialRefresher,
+              targetRole: target,
+            );
+            if (factory case final MediaSessionPreparer preparer) {
+              await preparer.prepareSession(refreshed);
+            }
+            final replacement = factory.createSession(refreshed);
+            _installSessionCallbacks(
+              session: replacement,
+              factory: factory,
+              initialJoinInfo: refreshed,
+              participantCredential: participantCredential,
+              credentialRefresher: credentialRefresher,
+            );
+            return MediaRoleConnection(replacement, refreshed);
+          }
+        : null;
     try {
       await session.join(joinInfo);
       if (backend == null) {
@@ -427,6 +461,7 @@ class MediaClient {
           session: session,
           backendMetadata: response.json,
           identity: identity,
+          roleReconnect: roleReconnect,
         );
       }
       return MediaRoomSession.attach(
@@ -445,6 +480,7 @@ class MediaClient {
         ),
         backendMetadata: response.json,
         identity: identity,
+        roleReconnect: roleReconnect,
         onSessionReplaced: (next) => _installSessionCallbacks(
           session: next,
           factory: factory,

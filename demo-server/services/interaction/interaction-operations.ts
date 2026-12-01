@@ -108,6 +108,39 @@ export async function postClassroomAction(
   }
 }
 
+async function teachingInteraction(
+  input: ApplicationInput,
+  dependencies: InteractionApplicationDependencies,
+  operation: 'snapshot' | 'action',
+): Promise<ApplicationReply> {
+  try {
+    const result = await withAuthenticatedRoom(input, dependencies, (entry, attendee) => {
+      const proof = String(input.body.roomOwnerCredential ?? '').trim();
+      if (proof && !matchesRoomOwnerCredential(entry, proof)) {
+        fail(403, 'forbidden', 'Invalid room owner credential.');
+      }
+      const manager = Boolean(proof) || (entry.roomMode === 'broadcast' && attendee.role === 'host');
+      const userId = attendee.userId ?? attendee.externalUserId;
+      return operation === 'action'
+        ? dependencies.classroomDirectory.teachingAct(entry, attendee, manager, input.body)
+        : dependencies.classroomDirectory.teachingSnapshot(entry, manager, userId);
+    });
+    // Shared content has an independent authority, particularly in broadcast.
+    // Its state must not be projected from the teaching business snapshot.
+    const { content: _content, annotation: _annotation, ...tools } = result.tools;
+    return reply({ ...result, tools });
+  } catch (error) {
+    if (error instanceof ProviderOperationError) throw error;
+    dependencies.logError?.('teaching control request failed', error);
+    fail(502, 'classroom-control-failed', 'Unable to apply the teaching action.');
+  }
+}
+
+export const postTeachingSnapshot = (input: ApplicationInput, dependencies: InteractionApplicationDependencies) =>
+  teachingInteraction(input, dependencies, 'snapshot');
+export const postTeachingAction = (input: ApplicationInput, dependencies: InteractionApplicationDependencies) =>
+  teachingInteraction(input, dependencies, 'action');
+
 async function liveInteraction(
   input: ApplicationInput,
   dependencies: InteractionApplicationDependencies,
@@ -120,26 +153,29 @@ async function liveInteraction(
     | 'cohost.respond',
 ): Promise<ApplicationReply> {
   try {
-    const result = await withAuthenticatedRoom(input, dependencies, (entry, attendee) => {
-      switch (operation) {
-        case 'gift':
-          return dependencies.liveInteractionDirectory.send(entry, attendee, input.body);
-        case 'like':
-          return dependencies.liveInteractionDirectory.sendLike(entry, attendee, input.body);
-        case 'cohost.request':
-          return dependencies.liveInteractionDirectory.requestCohost(entry, attendee);
-        case 'cohost.cancel':
-          return dependencies.liveInteractionDirectory.cancelCohost(entry, attendee);
-        case 'cohost.respond':
-          return dependencies.liveInteractionDirectory.respondCohost(
-            entry,
-            attendee,
-            String(input.body.userId ?? ''),
-            String(input.body.action ?? ''),
-          );
-        case 'snapshot':
-          return dependencies.liveInteractionDirectory.snapshot(entry, attendee);
+    const result = await withAuthenticatedRoom(input, dependencies, async (entry, attendee) => {
+      const provider = dependencies.providerRegistry.requireConfigured(entry.provider);
+      const cohostSupported = typeof provider.refreshCredentials === 'function' &&
+        provider.supportsRole('viewer', entry) && provider.supportsRole('participant', entry);
+      if (!cohostSupported && operation === 'cohost.request') {
+        fail(400, 'unsupported-feature', 'This provider cannot switch live media roles.');
       }
+      const directory = dependencies.liveInteractionDirectory;
+      const snapshot = await (() => {
+        switch (operation) {
+          case 'gift': return directory.send(entry, attendee, input.body);
+          case 'like': return directory.sendLike(entry, attendee, input.body);
+          case 'cohost.request': return directory.requestCohost(entry, attendee);
+          case 'cohost.cancel': return directory.cancelCohost(entry, attendee);
+          case 'cohost.respond':
+            if (!cohostSupported && input.body.action === 'approve') {
+              fail(400, 'unsupported-feature', 'This provider cannot switch live media roles.');
+            }
+            return directory.respondCohost(entry, attendee, String(input.body.userId ?? ''), String(input.body.action ?? ''));
+          case 'snapshot': return directory.snapshot(entry, attendee);
+        }
+      })();
+      return { ...snapshot, cohostSupported };
     });
     return reply(result);
   } catch (error) {

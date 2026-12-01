@@ -16,6 +16,7 @@ class ArtcJoinInfo extends MediaJoinInfo {
     required this.userId,
     required this.authInfo,
     required this.expiresAtMs,
+    this.channelMode,
   }) : super(
          providerId: providerIdValue,
          payload: {
@@ -24,6 +25,7 @@ class ArtcJoinInfo extends MediaJoinInfo {
            'userId': userId,
            'authInfo': authInfo,
            'expiresAtMs': expiresAtMs,
+           if (channelMode != null) 'scene': channelMode == ArtcRoomMode.interactiveLive ? 'live' : 'meeting',
          },
        );
 
@@ -38,10 +40,11 @@ class ArtcJoinInfo extends MediaJoinInfo {
 
   /// Expiration time as Unix milliseconds.
   final int expiresAtMs;
+  final ArtcRoomMode? channelMode;
 
-  ArtcRoomMode get roomMode => role == MediaRole.participant
+  ArtcRoomMode get roomMode => channelMode ?? (role == MediaRole.participant
       ? ArtcRoomMode.communication
-      : ArtcRoomMode.interactiveLive;
+      : ArtcRoomMode.interactiveLive);
 
   factory ArtcJoinInfo.fromJson(Map<String, dynamic> json) {
     final provider = json['provider']?.toString().trim().toLowerCase();
@@ -130,6 +133,7 @@ class ArtcJoinInfo extends MediaJoinInfo {
       userId: userId,
       authInfo: authInfo,
       expiresAtMs: expiresAtMs,
+      channelMode: artc['scene'] == 'live' || json['roomMode'] == 'broadcast' ? ArtcRoomMode.interactiveLive : artc['scene'] == 'meeting' ? ArtcRoomMode.communication : null,
     );
   }
 }

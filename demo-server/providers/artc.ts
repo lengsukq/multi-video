@@ -45,7 +45,7 @@ export function createArtcProvider({
     role === 'participant' ? 'meeting' : 'live';
 
   function supportsRole(role: MediaRole, entry: ArtcRoomEntry | null = null): boolean {
-    return !entry || entry.scene === sceneForRole(role);
+    return !entry || (entry.scene === 'live' || role === 'participant');
   }
 
   function roleError(entry: ArtcRoomEntry, role: MediaRole): string {
@@ -67,6 +67,7 @@ export function createArtcProvider({
       participantId: attendee.attendeeId,
       displayName: attendee.externalUserId,
       artc: {
+        scene: entry.scene,
         appId,
         channelId: entry.providerRoomName,
         userId: attendee.attendeeId,
