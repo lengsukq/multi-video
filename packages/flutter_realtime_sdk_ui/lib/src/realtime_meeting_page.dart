@@ -887,6 +887,7 @@ class _RealtimeMeetingPageState extends State<RealtimeMeetingPage> {
         RealtimeMeetingRailItem(
           icon: Icons.build_outlined,
           tooltip: strings.isZh ? '教学工具' : 'Teaching tools',
+          showBadgeDot: controller.pendingTeachingActionCount > 0,
           onPressed: () => unawaited(_openTeachingTools(context)),
         ),
         if (_teachingTools?.state?.canPublishTeachingTools == true) ...[

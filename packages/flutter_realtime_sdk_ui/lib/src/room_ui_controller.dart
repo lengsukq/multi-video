@@ -194,6 +194,23 @@ class RealtimeRoomUiController extends room_ui.RealtimeRoomUiController {
 
   ClassroomState? get classroomState => room.classroom?.state;
   ClassroomState? get teachingState => room.teachingSession?.state;
+
+  /// Outstanding responses, not unread notifications. Acknowledging the
+  /// workspace does not clear them; only a confirmed answer or closure does.
+  int get pendingTeachingActionCount {
+    final state = room.teachingTools?.state;
+    if (state == null || state.canPublishTeachingTools) return 0;
+    return state.tools?.activities
+            .where(
+              (activity) =>
+                  !activity.closed &&
+                  activity.selfAnswer == null &&
+                  activity.options.isNotEmpty,
+            )
+            .length ??
+        0;
+  }
+
   bool get canRaiseHand => classroomState?.capabilities.canRaiseHand == true;
   bool get canManageQuestions =>
       teachingState?.capabilities.canManageQuestions == true;

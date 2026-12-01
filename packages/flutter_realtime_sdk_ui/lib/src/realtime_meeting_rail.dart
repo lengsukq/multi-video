@@ -124,6 +124,19 @@ class RealtimeMeetingRail extends StatelessWidget {
   }
 }
 
+class _ActionRequiredDot extends StatelessWidget {
+  const _ActionRequiredDot({required this.color});
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    key: const ValueKey('room-rail-action-required-dot'),
+    width: 8,
+    height: 8,
+    decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+  );
+}
+
 class RealtimeMeetingRailItem {
   const RealtimeMeetingRailItem({
     required this.icon,
@@ -131,6 +144,7 @@ class RealtimeMeetingRailItem {
     this.onPressed,
     this.active = false,
     this.badgeCount = 0,
+    this.showBadgeDot = false,
     this.danger = false,
   }) : isDivider = false;
 
@@ -140,6 +154,7 @@ class RealtimeMeetingRailItem {
       onPressed = null,
       active = false,
       badgeCount = 0,
+      showBadgeDot = false,
       danger = false,
       isDivider = true;
 
@@ -148,6 +163,7 @@ class RealtimeMeetingRailItem {
   final VoidCallback? onPressed;
   final bool active;
   final int badgeCount;
+  final bool showBadgeDot;
   final bool danger;
   final bool isDivider;
 }
@@ -165,6 +181,9 @@ class _RailButton extends StatelessWidget {
         : item.active
         ? style.onAccent
         : style.textSecondary;
+    final hint = item.showBadgeDot
+        ? (RealtimeStrings.of(context).isZh ? '有待完成的操作' : 'Action required')
+        : null;
     if (horizontal) {
       return Tooltip(
         message: item.tooltip,
@@ -172,6 +191,7 @@ class _RailButton extends StatelessWidget {
           button: true,
           selected: item.active,
           label: item.tooltip,
+          hint: hint,
           child: Padding(
             padding: const EdgeInsets.only(right: 6),
             child: InkWell(
@@ -210,6 +230,10 @@ class _RailButton extends StatelessWidget {
                         color: iconColor,
                       ),
                     ),
+                    if (item.showBadgeDot) ...[
+                      const SizedBox(width: 6),
+                      _ActionRequiredDot(color: style.danger),
+                    ],
                   ],
                 ),
               ),
@@ -224,6 +248,7 @@ class _RailButton extends StatelessWidget {
         button: true,
         selected: item.active,
         label: item.tooltip,
+        hint: hint,
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
           child: InkWell(
@@ -250,6 +275,12 @@ class _RailButton extends StatelessWidget {
                       top: 3,
                       right: 3,
                       child: RealtimeBadge(text: '${item.badgeCount}'),
+                    ),
+                  if (item.showBadgeDot && item.badgeCount == 0)
+                    Positioned(
+                      top: 4,
+                      right: 4,
+                      child: _ActionRequiredDot(color: style.danger),
                     ),
                 ],
               ),

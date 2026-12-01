@@ -148,6 +148,7 @@ class RealtimeLiveDesktopStage extends StatelessWidget {
                 RealtimeMeetingRailItem(
                   icon: Icons.build_outlined,
                   tooltip: strings.isZh ? '教学工具' : 'Teaching tools',
+                  showBadgeDot: controller.pendingTeachingActionCount > 0,
                   onPressed: onOpenTeachingTools,
                 ),
               if (onToggleVideoFit != null ||
