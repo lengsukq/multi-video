@@ -430,6 +430,21 @@ SDK 同时提供完整页面与可组合组件。`RealtimeRoomView(room: room)` 
 
 宿主依然负责连接、路由和 `connection.dispose()`；卸载页面只清理 UI 资源。可以通过 `RealtimeRoomViewConfig`、`header`、`participantBuilder`、`loadImagePresets`、`onCustomReaction` 和 `stageOverlayBuilder` 调整内置页面，也可继续使用原子组件完全自定义布局。旧页面和兼容模板已移除，不提供旧名字别名。
 
+#### 课堂、会议和直播工具注入（未发布源码 API）
+
+通过 `RealtimeRoomViewConfig(tools: RealtimeRoomTools(...))` 配置本房间的 UI：
+`publishTools` 按顺序选择允许发布的内置教学工具；`actions` 注入底部控制栏
+或工具栏动作；`teachingTabs`、`sidebarTabs` 注入自定义页面，
+`teachingTabOrder`、`sidebarTabOrder` 控制 Tab 的排序和显示。默认配置保持原界面。
+使用稳定 ID 替换内置 Tab，使用业务命名空间定义新 ID。
+工具通过已有 Room UI Controller 获取状态、执行回调和处理错误，
+可通过 `requiredFeatures`、`visibleWhen`、`enabledWhen` 声明显示及可用条件。
+
+工具配置只负责 UI，不负责授权或注册底层业务能力；宿主仍通过
+`RealtimeFeaturePlugin` 注入自定义业务能力，由 Room 统一管理资源生命周期。
+隐藏发布入口不会隐藏已发布的课堂记录，也不能代替后端权限校验。
+完整接入示例见 [SDK UI README](../packages/flutter_realtime_sdk_ui/README.md#room-scoped-tools-and-panels-unreleased-source-api)。
+
 
 ---
 

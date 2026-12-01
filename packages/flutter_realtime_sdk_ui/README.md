@@ -58,6 +58,78 @@ Classroom/Live/annotation visibility. Backend permissions remain authoritative.
 Images and custom transient events are application content; the Demo injects
 its locally bundled background pictures and wave event through these hooks.
 
+### Room-scoped tools and panels (unreleased source API)
+
+Set `RealtimeRoomViewConfig.tools` (or `tools` on the individual meeting/live
+page) to compose a room without forking the reference UI. For example:
+
+```dart
+RealtimeRoomView(
+  room: room,
+  config: RealtimeRoomViewConfig(
+    tools: RealtimeRoomTools(
+      publishTools: const [ClassroomToolKind.timer, ClassroomToolKind.quiz],
+      teachingTabOrder: const [
+        RealtimeRoomTools.toolsTab,
+        'myapp.assistant',
+        RealtimeRoomTools.questionsTab,
+      ],
+      teachingTabs: [
+        RealtimeRoomToolTab(
+          id: 'myapp.assistant',
+          label: (_) => 'Assistant',
+          icon: Icons.auto_awesome,
+          requiredFeatures: const [ClassroomPreset.featureKey],
+          visibleWhen: (ui) => ui.classroomState?.isTeacher == true,
+          builder: (context, ui) => YourAssistantPanel(room: ui.room),
+        ),
+      ],
+      actions: [
+        RealtimeRoomTool(
+          id: 'myapp.attendance',
+          label: (_) => 'Attendance',
+          icon: Icons.fact_check_outlined,
+          placement: RealtimeRoomToolPlacement.dock,
+          visibleWhen: (ui) => ui.classroomState?.isTeacher == true,
+          onActivate: (context, ui) async {
+            await openAttendance(context, ui.room);
+          },
+        ),
+      ],
+    ),
+  ),
+)
+```
+
+The application defines `YourAssistantPanel` and `openAttendance` above.
+Use `rail` for occasional actions and `dock` for frequent actions. Actions
+appear in the supplied order within each placement and use the SDK's shared
+room controller for pending state, duplicate-tap prevention and action errors.
+`requiredFeatures`, `visibleWhen` and `enabledWhen` are local UI predicates;
+they do not grant server permissions.
+
+- `publishTools` is an ordered allow-list of built-in *creation* controls:
+  announcement, focus, homework, materials, timer, quiz and poll. An empty
+  list disables the built-in creation launcher. Existing published records
+  remain visible. The workspace, publish shortcuts and message center use
+  this same policy.
+- `teachingTabs` and `sidebarTabs` add or replace tabs using stable IDs.
+  `teachingTabOrder` and `sidebarTabOrder` are optional ordered allow-lists.
+  Null preserves the defaults and appends additions. Built-in teaching IDs
+  are `toolsTab`, `notesTab`, `questionsTab`; sidebar IDs are
+  `sidebarChatTab`, `sidebarPeopleTab`, `sidebarClassroomTab`,
+  `sidebarRecordingTab`, `sidebarNotesTab` on `RealtimeRoomTools`.
+  Replacing an unavailable built-in sidebar tab does not make it available.
+- Leave the configuration at its default for the original UI. No global
+  registry, extra RTC connection or extra polling session is created. Use
+  namespaced unique IDs, immutable configuration lists, and a room feature
+  plugin for persistent business state and its resource lifecycle. A custom
+  sidebar panel is mounted while selected; keep durable state outside it.
+- The configuration customizes presentation only. Register
+  `ClassroomPreset`, `TeachingPreset` and any custom
+  `RealtimeFeaturePlugin` separately as appropriate. Shared-content and
+  essential media controls retain their capability-driven defaults.
+
 Use `RealtimeRoomUiScope` to arrange independent widgets in your own layout:
 
 ```dart
