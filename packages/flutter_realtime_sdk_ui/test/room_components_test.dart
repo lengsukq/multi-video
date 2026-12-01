@@ -764,6 +764,66 @@ void main() {
     expect(find.text('Broadcaster'), findsOneWidget);
   });
 
+  testWidgets('host renders a cohost camera published after joining', (
+    tester,
+  ) async {
+    final media = _FakeMediaSession(role: MediaRole.host);
+    final room = _room(media);
+    addTearDown(room.dispose);
+    await tester.binding.setSurfaceSize(const Size(1280, 800));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: RealtimeRoomUiScope(
+          room: room,
+          child: const Scaffold(body: RealtimeLiveVideoStage()),
+        ),
+      ),
+    );
+    expect(find.byType(RealtimeVideoTile), findsOneWidget);
+    const viewer = MediaParticipant(id: 'iphone', displayName: 'iPhone');
+    media._emit(
+      media.snapshot.copyWith(
+        participants: [...media.snapshot.participants, viewer],
+      ),
+    );
+    await tester.pump();
+    expect(find.byType(RealtimeVideoTile), findsOneWidget);
+    media._emit(
+      media.snapshot.copyWith(
+        participants: [
+          ...media.snapshot.participants.where((p) => p.id != viewer.id),
+          viewer.copyWith(
+            isVideoEnabled: true,
+            videoTrack: const _CohostCameraTrack(),
+          ),
+        ],
+      ),
+    );
+    await tester.pumpAndSettle();
+    final tile = find.byKey(const ValueKey('cohost-iphone'));
+    expect(tile, findsOneWidget);
+    expect(
+      tester.widget<RealtimeVideoTile>(tile).participant.videoTrack?.id,
+      'iphone-camera',
+    );
+    expect(
+      find.descendant(of: tile, matching: find.byType(MediaTrackView)),
+      findsOneWidget,
+    );
+    media._emit(
+      media.snapshot.copyWith(
+        participants: [
+          ...media.snapshot.participants.where((p) => p.id != viewer.id),
+          viewer,
+        ],
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(tile, findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('RealtimeHostToolsPanel renders host tools and extra tools', (
     tester,
   ) async {
@@ -1336,6 +1396,22 @@ RealtimeRoom _room(
   effectsCapabilities: effectsCapabilities,
   disposeClients: () {},
 );
+
+class _CohostCameraTrack extends MediaVideoTrack {
+  const _CohostCameraTrack();
+  @override
+  String get id => 'iphone-camera';
+  @override
+  String get participantId => 'iphone';
+  @override
+  bool get isLocal => false;
+  @override
+  bool get isScreenShare => false;
+  @override
+  int get width => 1280;
+  @override
+  int get height => 720;
+}
 
 class _FakeRenderer extends MediaTrackRenderer {
   const _FakeRenderer();

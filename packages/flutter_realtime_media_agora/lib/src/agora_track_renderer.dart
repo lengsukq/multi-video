@@ -54,7 +54,13 @@ class AgoraTrackRenderer extends MediaTrackRenderer {
         !kIsWeb &&
         (defaultTargetPlatform == TargetPlatform.android ||
             defaultTargetPlatform == TargetPlatform.macOS);
-    final sourceType = track.isScreenShare
+    // Agora's Flutter texture observer keys remote frames by
+    // VIDEO_SOURCE_REMOTE, regardless of the publisher's camera source.
+    // Passing VIDEO_SOURCE_CAMERA for a remote UID subscribes the texture
+    // to the wrong frame source even while RTC decoding succeeds.
+    final sourceType = !track.isLocal && !track.isScreenShare
+        ? agora.VideoSourceType.videoSourceRemote
+        : track.isScreenShare
         ? agora.VideoSourceType.videoSourceScreen
         : agora.VideoSourceType.videoSourceCamera;
     final cacheKey =

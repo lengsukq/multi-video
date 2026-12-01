@@ -1,5 +1,6 @@
 import 'package:agora_rtc_engine/agora_rtc_engine.dart' as agora;
 import 'package:flutter/widgets.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_realtime_media_agora/flutter_realtime_media_agora.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -36,6 +37,54 @@ void main() {
         rendered.controller.canvas.renderMode,
         agora.RenderModeType.renderModeHidden,
       );
+      expect(
+        rendered.controller.canvas.sourceType,
+        local
+            ? agora.VideoSourceType.videoSourceCamera
+            : agora.VideoSourceType.videoSourceRemote,
+      );
+    }
+  });
+
+  testWidgets('native remote camera binds the decoded remote frame source', (
+    tester,
+  ) async {
+    for (final platform in [
+      TargetPlatform.macOS,
+      TargetPlatform.windows,
+      TargetPlatform.android,
+      TargetPlatform.iOS,
+    ]) {
+      debugDefaultTargetPlatformOverride = platform;
+      try {
+        late agora.AgoraVideoView view;
+        await tester.pumpWidget(
+          Builder(
+            builder: (context) {
+              view =
+                  const AgoraTrackRenderer().buildViewWithFit(
+                        context,
+                        AgoraMediaVideoTrack(
+                          engine: _Engine(),
+                          channelId: 'live',
+                          uid: 1396037038,
+                          local: false,
+                        ),
+                      )
+                      as agora.AgoraVideoView;
+              return const SizedBox.shrink();
+            },
+          ),
+        );
+        expect(view.controller.canvas.uid, 1396037038);
+        expect(view.controller.connection?.channelId, 'live');
+        expect(
+          view.controller.canvas.sourceType,
+          agora.VideoSourceType.videoSourceRemote,
+        );
+      } finally {
+        debugDefaultTargetPlatformOverride = null;
+      }
     }
   });
 
